@@ -2,16 +2,16 @@ name: Keep Supabase Alive
 
 on:
   schedule:
-    # 3일마다 한국 시간 기준 오전 9시경 실행 (UTC 00:00)
+    # 3일마다 한국 시간 기준 오전 9시 (UTC 00:00)에 실행
     - cron: '0 0 */3 * *'
-  workflow_dispatch: # 수동 실행도 가능하도록 설정
+  workflow_dispatch: # 수동 실행 가능
 
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Ping Supabase DB
         run: |
-          curl -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/" \
+          curl -s -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/matches?limit=1" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
             -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}"
