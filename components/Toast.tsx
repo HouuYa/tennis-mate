@@ -51,9 +51,10 @@ export const ToastContainer: React.FC = () => {
             <p className="flex-1 text-sm leading-relaxed">{toast.message}</p>
             <button
               onClick={() => removeToast(toast.id)}
-              className="shrink-0 p-1 hover:bg-white/10 rounded transition-colors"
+              aria-label="알림 닫기"
+              className="shrink-0 p-3 -m-2 hover:bg-white/10 rounded transition-colors"
             >
-              <X size={14} className="opacity-60" />
+              <X size={16} className="opacity-60" />
             </button>
           </div>
         );

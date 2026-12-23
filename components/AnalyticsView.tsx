@@ -14,7 +14,7 @@ class ChartErrorBoundary extends React.Component<
     componentDidCatch(error: Error) { console.error('[Analytics Chart Error]', error); }
     render() {
         if (this.state.hasError) {
-            return <div className="text-center text-slate-500 py-4 text-sm">Chart unavailable</div>;
+            return <div className="text-center text-slate-400 py-4 text-sm">차트를 표시할 수 없습니다</div>;
         }
         return this.props.children;
     }
@@ -130,7 +130,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
         });
         // Create lookup
         const lookup = new Map(sourcePlayers.map(p => [p.id, p]));
-        const resolved = Array.from(ids).map((id) => lookup.get(id) ?? { id, name: 'Unknown', active: false, stats: {} as any });
+        const resolved = Array.from(ids).map((id) => lookup.get(id) ?? { id, name: '알 수 없음', active: false, stats: {} as any });
         return resolved.filter((p): p is Player => Boolean(p && p.id));
     }, [players, allTimePlayers, recentMatches, dataSource]);
 
@@ -266,18 +266,18 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     }, [myStats, rivalId]);
 
     return (
-        <div className="fixed inset-0 bg-slate-900 z-50 flex flex-col">
+        <div className="fixed inset-0 !mt-0 bg-slate-900 z-50 flex flex-col">
             {/* Header - Fixed at top */}
             <div className="flex-none bg-slate-900 p-4 flex items-center justify-between border-b border-slate-800">
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
                     <BarChart3 className="text-purple-400" />
-                    Player Analytics
+                    선수별 분석
                 </h2>
                 <button
                     onClick={onClose}
-                    className="text-slate-400 hover:text-white px-3 py-1 rounded bg-slate-800"
+                    className="text-slate-400 hover:text-white px-4 py-2 rounded bg-slate-800"
                 >
-                    Close
+                    닫기
                 </button>
             </div>
 
@@ -291,35 +291,36 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                     <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-4">
                         {mode === 'CLOUD' && (
                             <div>
-                                <label className="text-xs font-bold text-slate-500 uppercase block mb-2">Data Source</label>
+                                <label className="text-xs font-bold text-slate-400 block mb-2">분석할 기록</label>
                                 <div className="flex bg-slate-900 rounded-lg p-1 border border-slate-700">
                                     <button
                                         onClick={() => setDataSource('SESSION')}
-                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'SESSION' ? 'bg-purple-600/20 text-purple-400' : 'text-slate-400 hover:text-slate-300'}`}
+                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'SESSION' ? 'bg-purple-600/20 text-purple-300' : 'text-slate-400 hover:text-slate-300'}`}
                                     >
-                                        Current Session
+                                        이번 모임
                                     </button>
                                     <button
                                         onClick={() => setDataSource('ALL_TIME')}
-                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'ALL_TIME' ? 'bg-purple-600/20 text-purple-400' : 'text-slate-400 hover:text-slate-300'}`}
+                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'ALL_TIME' ? 'bg-purple-600/20 text-purple-300' : 'text-slate-400 hover:text-slate-300'}`}
                                     >
-                                        All Time
+                                        전체 기간
                                     </button>
                                 </div>
                             </div>
                         )}
 
                         <div>
-                            <label className="text-xs font-bold text-slate-500 uppercase block mb-2">Analyze stats for</label>
+                            <label className="text-xs font-bold text-slate-400 block mb-2">분석할 선수</label>
                             <select
                                 value={myId}
+                                aria-label="분석할 선수"
                                 onChange={(e) => {
                                     setMyId(e.target.value);
                                     setRivalId(''); // Reset rival when changing me
                                 }}
                                 className="w-full bg-slate-900 text-white p-3 rounded-lg border border-slate-700 outline-none focus:border-purple-500"
                             >
-                                <option value="">Select Yourself</option>
+                                <option value="">선수를 선택하세요</option>
                                 {activePlayers.map(p => (
                                     <option key={p.id} value={p.id}>{p.name}</option>
                                 ))}
@@ -330,16 +331,14 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                     {isLoadingAllTime && (
                         <div className="flex flex-col items-center justify-center p-12 text-slate-400 min-h-[200px]">
                             <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-                            <span className="font-bold">Loading Global Stats...</span>
-                            <span className="text-xs text-slate-500 mt-2 italic">Fetching all matches from Supabase</span>
+                            <span className="font-bold">전체 기록을 불러오는 중</span>
                         </div>
                     )}
 
                     {!isLoadingAllTime && !myId && (
                         <div className="flex flex-col items-center justify-center p-12 text-slate-500 min-h-[200px] text-center">
                             <Users size={48} className="mb-4 opacity-20" />
-                            <p className="font-medium text-slate-300">분석할 플레이어를 선택해주세요.</p>
-                            <p className="text-sm opacity-60 mt-1">Select a player above to see their stats.</p>
+                            <p className="font-medium text-slate-300">위에서 분석할 선수를 선택하세요.</p>
                         </div>
                     )}
 
@@ -348,17 +347,17 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                             {/* Summary Cards */}
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center text-center">
-                                    <span className="text-slate-400 text-xs uppercase font-bold mb-1">Matches</span>
+                                    <span className="text-slate-400 text-xs uppercase font-bold mb-1">경기</span>
                                     <span className="text-3xl font-black text-white">{myStats?.played ?? 0}</span>
-                                    <span className="text-[10px] text-slate-500">{dataSource === 'ALL_TIME' ? 'All recorded games' : 'Current Session games'}</span>
+                                    <span className="text-xs text-slate-400">{dataSource === 'ALL_TIME' ? '전체 기간' : '이번 모임'}</span>
                                 </div>
                                 <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center text-center">
-                                    <span className="text-slate-400 text-xs uppercase font-bold mb-1">Win Rate</span>
+                                    <span className="text-slate-400 text-xs uppercase font-bold mb-1">승률</span>
                                     <span className={`text-3xl font-black ${getWinRateColor(myStats?.wins ?? 0, myWinRate.effectivePlayed)}`}>
                                         {myWinRate.rate}%
                                     </span>
-                                    <span className="text-[10px] text-slate-500">
-                                        {myStats?.wins ?? 0}W {(myStats?.draws ?? 0) > 0 ? `· ${myStats.draws}D` : ''}
+                                    <span className="text-xs text-slate-400">
+                                        {myStats?.wins ?? 0}승 {(myStats?.draws ?? 0) > 0 ? `· ${myStats.draws}무` : ''}
                                     </span>
                                 </div>
                             </div>
@@ -369,7 +368,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                     <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
                                         <h3 className="text-base font-bold text-slate-200 mb-4 flex items-center gap-2">
                                             <Activity size={16} className="text-purple-400" />
-                                            Win Rate Trend
+                                            승률 변화
                                         </h3>
                                         <div className="h-32 w-full mt-2" style={{ minWidth: 0 }}>
                                             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -382,9 +381,9 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                                     </defs>
                                                     <Tooltip
                                                         contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc', fontSize: '12px', borderRadius: '8px' }}
-                                                        itemStyle={{ color: '#a855f7', fontWeight: 'bold' }}
-                                                        formatter={(value: number) => [`${value}%`, 'Win Rate']}
-                                                        labelFormatter={(label) => `Match ${String(label).replace('M', '')}`}
+                                                        itemStyle={{ color: '#c084fc', fontWeight: 'bold' }}
+                                                        formatter={(value: number) => [`${value}%`, '승률']}
+                                                        labelFormatter={(label) => `${String(label).replace('M', '')}번째 경기`}
                                                     />
                                                     <Area
                                                         type="monotone"
@@ -407,31 +406,31 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                             <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
                                 <h3 className="text-base font-bold text-slate-200 mb-4 flex items-center gap-2">
                                     <Users size={16} className="text-blue-400" />
-                                    Best Partners
-                                    <span className="text-[10px] font-normal text-slate-500 ml-auto bg-slate-900 px-2 py-0.5 rounded-full">Min 3 games</span>
+                                    잘 맞는 파트너
+                                    <span className="text-xs font-normal text-slate-400 ml-auto bg-slate-900 px-2 py-0.5 rounded-full">3경기 이상</span>
                                 </h3>
 
                                 <div className="space-y-3">
                                     {bestPartners.length > 0 ? bestPartners.map((partner, idx) => (
                                         <div key={partner.id} className="flex items-center justify-between p-2 rounded bg-slate-900/50">
                                             <div className="flex items-center gap-3">
-                                                <span className={`text-xs font-mono w-5 h-5 flex items-center justify-center rounded-full ${idx === 0 ? 'bg-yellow-500/20 text-yellow-500' : 'bg-slate-700 text-slate-400'}`}>
+                                                <span className={`text-xs font-mono w-5 h-5 flex items-center justify-center rounded-full ${idx === 0 ? 'bg-yellow-500/20 text-yellow-500' : 'bg-slate-700 text-slate-300'}`}>
                                                     {idx + 1}
                                                 </span>
                                                 <span className="font-bold text-slate-200">{partner.name}</span>
                                             </div>
                                             <div className="text-right">
                                                 <div className="text-sm font-bold text-tennis-green">{partner.winRate}%</div>
-                                                <div className="text-[10px] text-slate-500">
-                                                    {partner.wins}W
-                                                    {partner.draws > 0 ? ` · ${partner.draws}D` : ''}
-                                                    {` · ${partner.played - partner.wins - partner.draws}L`}
+                                                <div className="text-xs text-slate-400">
+                                                    {partner.wins}승
+                                                    {partner.draws > 0 ? ` · ${partner.draws}무` : ''}
+                                                    {` · ${partner.played - partner.wins - partner.draws}패`}
                                                 </div>
                                             </div>
                                         </div>
                                     )) : (
-                                        <div className="text-center text-slate-500 py-4 text-sm">
-                                            No eligible partners found.
+                                        <div className="text-center text-slate-400 py-4 text-sm">
+                                            3경기 이상 함께한 파트너가 없습니다.
                                         </div>
                                     )}
                                 </div>
@@ -441,15 +440,16 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                             <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
                                 <h3 className="text-base font-bold text-slate-200 mb-4 flex items-center gap-2">
                                     <Swords size={16} className="text-red-400" />
-                                    Head-to-Head
+                                    상대 전적
                                 </h3>
 
                                 <select
                                     value={rivalId}
+                                    aria-label="상대 선수"
                                     onChange={(e) => setRivalId(e.target.value)}
-                                    className="w-full bg-slate-900 text-white p-2 rounded-lg border border-slate-700 outline-none text-sm mb-4"
+                                    className="w-full bg-slate-900 text-white p-2 rounded-lg border border-slate-700 outline-none text-base mb-4"
                                 >
-                                    <option value="">Select Opponent</option>
+                                    <option value="">상대 선수를 선택하세요</option>
                                     {activePlayers.filter(p => p.id !== myId).map(p => (
                                         <option key={p.id} value={p.id}>{p.name}</option>
                                     ))}
@@ -458,24 +458,24 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                 {rivalStats && (
                                     <div className="bg-slate-900 rounded-lg p-4 flex items-center justify-around relative overflow-hidden">
                                         <div className="text-center z-10">
-                                            <div className="text-xs text-slate-500 uppercase mb-1">Wins</div>
+                                            <div className="text-xs text-slate-400 mb-1">승</div>
                                             <div className="text-2xl font-black text-tennis-green">{rivalStats.wins}</div>
                                         </div>
                                         {rivalStats.draws > 0 && (
                                             <div className="text-center z-10">
-                                                <div className="text-xs text-slate-500 uppercase mb-1">Draw</div>
+                                                <div className="text-xs text-slate-400 mb-1">무</div>
                                                 <div className="text-2xl font-black text-blue-400">{rivalStats.draws}</div>
                                             </div>
                                         )}
                                         <div className="flex flex-col items-center z-10">
-                                            <div className="text-[10px] text-slate-500 mb-1">VS</div>
+                                            <div className="text-xs text-slate-400 mb-1">승률</div>
                                             <div className="text-xl font-bold text-white mb-1">
                                                 {rivalStats.winRate}%
                                             </div>
-                                            <div className="text-[10px] text-slate-500">{rivalStats.played} Games</div>
+                                            <div className="text-xs text-slate-400">{rivalStats.played}경기</div>
                                         </div>
                                         <div className="text-center z-10">
-                                            <div className="text-xs text-slate-500 uppercase mb-1">Losses</div>
+                                            <div className="text-xs text-slate-400 mb-1">패</div>
                                             <div className="text-2xl font-black text-red-400">{rivalStats.losses}</div>
                                         </div>
 
@@ -496,7 +496,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
 };
 
 const getWinRateColor = (wins: number, played: number) => {
-    if (!played) return 'text-slate-500';
+    if (!played) return 'text-slate-400';
     const rate = wins / played;
     if (rate >= 0.7) return 'text-tennis-green';
     if (rate >= 0.5) return 'text-blue-400';

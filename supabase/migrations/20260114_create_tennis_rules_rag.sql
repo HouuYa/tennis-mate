@@ -83,21 +83,8 @@ CREATE POLICY "Anyone can view tennis rules"
     FOR SELECT
     USING (true);
 
--- Only service role can insert/update/delete (ETL scripts)
-CREATE POLICY "Service role can insert tennis rules"
-    ON tennis_rules
-    FOR INSERT
-    WITH CHECK (true);
-
-CREATE POLICY "Service role can update tennis rules"
-    ON tennis_rules
-    FOR UPDATE
-    USING (true);
-
-CREATE POLICY "Service role can delete tennis rules"
-    ON tennis_rules
-    FOR DELETE
-    USING (true);
+-- No INSERT/UPDATE/DELETE policy: only the service role (ETL scripts) may write,
+-- and it bypasses RLS. A write policy with "true" would open the table to everyone.
 
 -- 7. Grant permissions
 GRANT USAGE ON SCHEMA public TO anon, authenticated;

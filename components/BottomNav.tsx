@@ -13,34 +13,34 @@ export const BottomNav: React.FC<Props> = ({ activeTab, setTab }) => {
       <div className="flex justify-around items-center max-w-md mx-auto">
         <button
           onClick={() => setTab(Tab.PLAYERS)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.PLAYERS ? 'text-tennis-green' : 'text-slate-500'}`}
+          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.PLAYERS ? 'text-tennis-green' : 'text-slate-400'}`}
         >
           <Users size={24} />
-          <span className="text-[10px] font-bold mt-1">Players</span>
+          <span className="text-xs font-bold mt-1">선수</span>
         </button>
         
         <button
           onClick={() => setTab(Tab.MATCHES)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.MATCHES ? 'text-tennis-green' : 'text-slate-500'}`}
+          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.MATCHES ? 'text-tennis-green' : 'text-slate-400'}`}
         >
           <Activity size={24} />
-          <span className="text-[10px] font-bold mt-1">Match</span>
+          <span className="text-xs font-bold mt-1">경기</span>
         </button>
 
         <button
           onClick={() => setTab(Tab.FEED)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.FEED ? 'text-tennis-green' : 'text-slate-500'}`}
+          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.FEED ? 'text-tennis-green' : 'text-slate-400'}`}
         >
           <MessageCircle size={24} />
-          <span className="text-[10px] font-bold mt-1">Chat</span>
+          <span className="text-xs font-bold mt-1">소식</span>
         </button>
 
         <button
           onClick={() => setTab(Tab.STATS)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.STATS ? 'text-tennis-green' : 'text-slate-500'}`}
+          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.STATS ? 'text-tennis-green' : 'text-slate-400'}`}
         >
           <BarChart2 size={24} />
-          <span className="text-[10px] font-bold mt-1">Stats</span>
+          <span className="text-xs font-bold mt-1">기록</span>
         </button>
       </div>
     </div>

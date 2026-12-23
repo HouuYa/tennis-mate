@@ -84,9 +84,9 @@ The app implements a **Repository/Adapter Pattern** via the `DataService` interf
 
 ### B. Matchmaking Algorithm (`utils/matchmaking.ts`)
 1.  **Rotation (Rest) Logic**:
-    *   Determinstic: `RestIndex = (TotalPlayers - 1) - (MatchCount % TotalPlayers)`.
-    *   **User Control**: Users can drag-and-drop players in the list to change their `index`, which directly alters who rests next.
-    *   **Preview**: The algorithm can calculate the rotation for match `N` without creating it, allowing the UI to show a "Future Preview".
+    *   A fresh session with 4-8 players uses a fixed preset rotation; list order decides who gets which slot.
+    *   Otherwise the 4 players with the fewest games play. Ties: least met so far (9+ players), then longest rest, then list order.
+    *   Everyone's number of games stays within 1 of each other. Late joiners start at the current lowest count.
 2.  **Pairing Logic**:
     *   From the available pool, 3 combinations of teams are possible.
     *   It selects the combination where partners have played together the *least* in history to ensure variety.

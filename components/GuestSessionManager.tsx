@@ -78,26 +78,26 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
         if (sessionLocation) {
             saveLocationToHistory(sessionLocation);
         }
-        showToast('Session started!', 'success');
+        showToast('모임을 시작했습니다.', 'success');
         onSessionReady();
     };
 
     const handleBackToModeSelection = () => {
-        if (confirm("모드 선택 화면으로 돌아가시겠습니까? 현재 세션 데이터는 유지됩니다.")) {
+        if (confirm("저장 방식 선택 화면으로 돌아갈까요? 지금까지의 기록은 이 폰에 남아 있습니다.")) {
             exitMode();
         }
     };
 
     const handleResetData = () => {
-        if (confirm("모든 데이터를 초기화하시겠습니까? 이 작업은 되돌릴 수 없습니다.")) {
+        if (confirm("선수와 경기 기록을 모두 지울까요? 되돌릴 수 없습니다.")) {
             resetData();
-            showToast('데이터가 초기화되었습니다.', 'success');
+            showToast('모든 데이터를 초기화했습니다.', 'success');
         }
     };
 
     return (
         <div className="flex flex-col items-center justify-center py-10 px-4 space-y-6 max-w-sm mx-auto">
-            <h2 className="text-2xl font-black text-tennis-green italic">SESSION MANAGER</h2>
+            <h2 className="text-2xl font-black text-tennis-green italic">모임 시작</h2>
 
             <div className="w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
                 {/* Existing Session Warning */}
@@ -106,9 +106,9 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
                         <div className="flex items-start gap-2">
                             <AlertTriangle size={16} className="text-amber-400 mt-0.5 shrink-0" />
                             <div className="text-sm">
-                                <p className="text-amber-300 font-medium">이전 세션 데이터가 저장되어 있습니다.</p>
-                                <p className="text-amber-400/80 text-xs mt-1">
-                                    새로운 매치를 시작하려면 아래의 "Reset All Data" 버튼을 클릭하세요.
+                                <p className="text-amber-300 font-medium">이 폰에 저장된 이전 기록이 있습니다.</p>
+                                <p className="text-amber-300 text-xs mt-1">
+                                    처음부터 새로 시작하려면 아래의 "모든 데이터 초기화"를 누르세요.
                                 </p>
                             </div>
                         </div>
@@ -117,13 +117,14 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
 
                 <div className="space-y-4">
                     <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-500 uppercase">Date & Time</label>
+                        <label className="text-xs font-bold text-slate-400">날짜와 시간</label>
                         <div className="relative">
                             <input
                                 type="datetime-local"
+                                aria-label="날짜와 시간"
                                 value={sessionDate}
                                 onChange={(e) => setSessionDate(e.target.value)}
-                                className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white text-sm focus:border-tennis-green outline-none font-mono"
+                                className="picker-field w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white text-base focus:border-tennis-green outline-none font-mono"
                             />
                             <Clock size={16} className="absolute right-3 top-3.5 text-tennis-green pointer-events-none" />
                         </div>
@@ -140,7 +141,7 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
                         className="w-full py-3 mt-4 bg-tennis-green text-slate-900 font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-[#d4e157] active:scale-95 transition-all"
                     >
                         <Play size={20} />
-                        {isExistingSession ? 'Continue Session' : 'Start Session'}
+                        {isExistingSession ? '이어서 하기' : '시작하기'}
                     </button>
 
                     {isExistingSession && (
@@ -149,7 +150,7 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
                             className="w-full py-2 bg-red-900/30 text-red-400 font-medium rounded-lg flex items-center justify-center gap-2 hover:bg-red-900/50 border border-red-900/50 transition-all text-sm"
                         >
                             <RefreshCw size={16} />
-                            Reset All Data
+                            모든 데이터 초기화
                         </button>
                     )}
                 </div>
@@ -158,10 +159,10 @@ export const GuestSessionManager: React.FC<GuestSessionManagerProps> = ({
             {/* Back to Mode Selection */}
             <button
                 onClick={handleBackToModeSelection}
-                className="flex items-center gap-2 text-slate-500 hover:text-white transition-colors text-sm"
+                className="flex items-center gap-2 py-3 text-slate-400 hover:text-white transition-colors text-sm"
             >
                 <Home size={16} />
-                <span>Back to Mode Selection</span>
+                <span>저장 방식 다시 고르기</span>
             </button>
         </div>
     );

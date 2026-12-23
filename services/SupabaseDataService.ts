@@ -113,8 +113,6 @@ export class SupabaseDataService implements DataService {
     async loadSession(sessionId?: string): Promise<AppState | null> {
         if (!sessionId) return null; // Or logic to find active session?
 
-        this.setCurrentSessionId(sessionId);
-
         // Fetch players for this session
         // This is tricky because players are in session_players or active match participants.
         // For now, let's assuming we just load the session data. 
@@ -136,6 +134,9 @@ export class SupabaseDataService implements DataService {
                 'Failed to load session matches:'
             )
         ]);
+
+        // Remember the session only after it actually loaded
+        this.setCurrentSessionId(sessionId);
 
         // Transform Players
         const players: Player[] = playersData.map((item: any) => ({

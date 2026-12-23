@@ -24,7 +24,9 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
         getRecentLocations,
         sessionDate,
         setSessionDate,
-        exitMode
+        exitMode,
+        hasSheetsDraft,
+        resumeSheetsDraft
     } = useApp();
     const { showToast } = useToast();
 
@@ -61,16 +63,25 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
 
     // 3. Handlers
 
+    // Starting over drops the unsaved record, so ask first
+    const confirmDiscardDraft = () =>
+        !hasSheetsDraft || window.confirm('저장하지 않은 기록이 있습니다. 계속하면 그 기록은 지워집니다. 계속할까요?');
+
+    const handleResumeDraft = () => {
+        resumeSheetsDraft();
+        onSessionReady();
+    };
+
     const handleConnect = async () => {
         if (!url.trim()) return;
+        if (!url.includes('script.google.com')) {
+            setError('주소가 올바르지 않습니다. script.google.com으로 시작하는 웹 앱 주소를 입력해 주세요.');
+            return;
+        }
+        if (!confirmDiscardDraft()) return;
         setIsLoading(true);
         setError(null);
         try {
-            // Validation
-            if (!url.includes('script.google.com')) {
-                throw new Error('Invalid URL. Must be a Google Apps Script Web App URL.');
-            }
-
             // Save URL first
             await setGoogleSheetsUrl(url.trim());
 
@@ -78,7 +89,7 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
             await testGoogleSheetsConnection(); // This usually verifies Get request
 
             // If success
-            showToast('Connected to Google Sheets!', 'success');
+            showToast('구글 시트에 연결했습니다.', 'success');
 
             // Auto-load data and setup defaults
             await loadGoogleSheetsData();
@@ -88,13 +99,14 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
             onSessionReady();
         } catch (e) {
             console.error(e);
-            setError(e instanceof Error ? e.message : 'Connection failed');
+            setError('시트에 연결하지 못했습니다. 주소와 인터넷 연결, 웹 앱 배포 설정을 확인해 주세요.');
         } finally {
             setIsLoading(false);
         }
     };
 
     const handleUseCurrent = async () => {
+        if (!confirmDiscardDraft()) return;
         setIsLoading(true);
         try {
             // User requested: Start FRESH session but keep connection.
@@ -110,17 +122,17 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
             if (savedLocation) setSessionLocation(savedLocation);
             if (savedDate) setSessionDate(savedDate);
 
-            showToast('Started new session', 'success');
+            showToast('모임을 시작했습니다.', 'success');
             onSessionReady();
         } catch (e) {
-            setError('Failed to start session.');
+            showToast('모임을 시작하지 못했습니다. 다시 시도해 주세요.', 'error', 8000);
         } finally {
             setIsLoading(false);
         }
     };
 
     const handleBackToModeSelection = () => {
-        if (confirm("모드 선택 화면으로 돌아가시겠습니까?")) {
+        if (confirm("저장 방식 선택 화면으로 돌아갈까요?")) {
             exitMode();
         }
     };
@@ -129,7 +141,7 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
     const ensurePlayersExist = async () => {
         const currentPlayers = await getAllPlayers();
         if (currentPlayers.length === 0) {
-            showToast('Sheet is empty. Adding default players...', 'info');
+            showToast('시트가 비어 있어 기본 선수를 추가합니다.', 'info');
             const defaultNames = ['Nadal', 'Federer', 'Djokovic', 'Murray', 'Alcaraz'];
             for (const name of defaultNames) {
                 await addPlayer(name);
@@ -146,45 +158,56 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
 
     return (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] overflow-x-hidden overflow-y-auto">
 
                 {/* Mode: LANDING (Choice) */}
                 {mode === 'LANDING' && (
                     <div className="p-6 space-y-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-xl font-bold text-slate-100">Google Sheets Connected</h2>
+                            <h2 className="text-xl font-bold text-slate-100">구글 시트에 연결됨</h2>
                         </div>
-                        <p className="text-sm text-slate-400 -mt-4">Ready to sync with your spreadsheet.</p>
+                        <p className="text-sm text-slate-400 -mt-4">경기가 끝나면 내 시트에 기록을 저장합니다.</p>
+
+                        {hasSheetsDraft && (
+                            <div className="bg-amber-900/30 border border-amber-700/50 rounded-xl p-4">
+                                <p className="text-amber-300 font-medium text-sm">저장하지 않은 기록이 있습니다</p>
+                                <button
+                                    onClick={handleResumeDraft}
+                                    disabled={isLoading}
+                                    className="mt-3 w-full py-3 bg-amber-400 text-slate-900 font-bold rounded-lg hover:bg-amber-300 transition-colors disabled:opacity-50"
+                                >
+                                    이어서 하기
+                                </button>
+                            </div>
+                        )}
 
                         <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 space-y-4">
+                            <LocationPicker
+                                value={sessionLocation}
+                                onChange={setSessionLocation}
+                                suggestions={suggestions}
+                                className="w-full"
+                            />
                             <div className="space-y-1">
-                                <label className="text-[10px] uppercase font-bold text-slate-500">Location</label>
-                                <LocationPicker
-                                    value={sessionLocation}
-                                    onChange={setSessionLocation}
-                                    suggestions={suggestions}
-                                    className="w-full"
-                                />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-[10px] uppercase font-bold text-slate-500">Date & Time</label>
                                 <div className="grid grid-cols-[3fr_2fr] gap-2">
                                     <div className="space-y-1">
-                                        <label className="text-[10px] text-slate-500">Date</label>
+                                        <label className="text-xs font-bold text-slate-400">날짜</label>
                                         <input
                                             type="date"
+                                            aria-label="날짜"
                                             value={sessionDate.split('T')[0] || ''}
                                             onChange={(e) => setSessionDate(e.target.value + 'T' + (sessionDate.split('T')[1] || '00:00'))}
-                                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-sm text-center focus:border-tennis-green outline-none"
+                                            className="picker-field w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-2 text-white text-base text-center focus:border-tennis-green outline-none"
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[10px] text-slate-500">Time</label>
+                                        <label className="text-xs font-bold text-slate-400">시간</label>
                                         <input
                                             type="time"
+                                            aria-label="시간"
                                             value={sessionDate.split('T')[1] || '00:00'}
                                             onChange={(e) => setSessionDate((sessionDate.split('T')[0] || '') + 'T' + e.target.value)}
-                                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-sm text-center focus:border-tennis-green outline-none"
+                                            className="picker-field w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-2 text-white text-base text-center focus:border-tennis-green outline-none"
                                         />
                                     </div>
                                 </div>
@@ -200,11 +223,11 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
                                 <div className="flex items-center justify-between z-10 relative">
                                     <span className="flex items-center gap-2">
                                         {isLoading ? <Loader2 className="animate-spin" /> : <Play size={20} />}
-                                        Start New Session
+                                        새 모임 시작
                                     </span>
                                 </div>
-                                <p className="text-xs text-slate-800/80 font-mono mt-1 font-medium truncate z-10 relative">
-                                    Link: {savedUrl}
+                                <p className="text-xs text-slate-800 font-mono mt-1 font-medium truncate z-10 relative">
+                                    시트 주소: {savedUrl}
                                 </p>
                             </button>
 
@@ -214,10 +237,10 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
                                 className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-blue-400 p-4 rounded-xl text-left transition-all group"
                             >
                                 <div className="flex items-center justify-between mb-1">
-                                    <span className="font-bold text-slate-200 group-hover:text-blue-400 transition-colors">Connect New Sheet</span>
-                                    <Settings size={16} className="text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                    <span className="font-bold text-slate-200 group-hover:text-blue-400 transition-colors">다른 시트 연결</span>
+                                    <Settings size={16} className="text-blue-400" />
                                 </div>
-                                <p className="text-xs text-slate-500">Enter a different URL</p>
+                                <p className="text-xs text-slate-400">다른 웹 앱 주소를 입력합니다</p>
                             </button>
                         </div>
                     </div>
@@ -227,24 +250,25 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
                 {mode === 'SETUP' && (
                     <div className="p-6 space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-xl font-bold text-slate-100">Connect Sheet</h2>
+                            <h2 className="text-xl font-bold text-slate-100">구글 시트 연결</h2>
                             {savedUrl && (
-                                <button onClick={() => setMode('LANDING')} className="text-xs text-slate-500 hover:text-white">
-                                    Cancel
+                                <button onClick={() => setMode('LANDING')} className="text-sm text-slate-400 hover:text-white px-3 py-2.5 -mr-3">
+                                    취소
                                 </button>
                             )}
                         </div>
 
                         <div className="space-y-3">
-                            <label className="text-xs font-bold text-slate-500 uppercase">Web App URL</label>
+                            <label className="text-xs font-bold text-slate-400">웹 앱 주소(URL)</label>
                             <input
                                 value={url}
                                 onChange={e => setUrl(e.target.value)}
                                 placeholder="https://script.google.com/..."
-                                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white text-sm focus:border-tennis-green outline-none font-mono"
+                                aria-label="웹 앱 주소"
+                                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white text-base placeholder:text-slate-400 focus:border-tennis-green outline-none font-mono"
                             />
-                            <button onClick={() => setShowGuide(true)} className="text-xs text-blue-400 font-medium flex items-center gap-1 hover:underline">
-                                <BookOpen size={14} /> View Setup Guide
+                            <button onClick={() => setShowGuide(true)} className="py-3 text-sm text-blue-400 font-medium flex items-center gap-1 hover:underline">
+                                <BookOpen size={14} /> 연결 방법 보기
                             </button>
                         </div>
 
@@ -260,7 +284,7 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
                             disabled={isLoading || !url}
                             className="w-full bg-tennis-green text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 hover:bg-[#d4e157] transition-colors flex justify-center"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : 'Connect & Load'}
+                            {isLoading ? <Loader2 className="animate-spin" /> : '연결하고 불러오기'}
                         </button>
                     </div>
                 )}
@@ -268,10 +292,10 @@ export const GoogleSheetsSessionManager = ({ onSessionReady }: Props) => {
                 {/* Back to Mode Selection */}
                 <button
                     onClick={handleBackToModeSelection}
-                    className="w-full py-4 flex items-center justify-center gap-2 text-slate-500 hover:text-white transition-colors text-sm border-t border-slate-800"
+                    className="w-full py-4 flex items-center justify-center gap-2 text-slate-400 hover:text-white transition-colors text-sm border-t border-slate-800"
                 >
                     <Home size={16} />
-                    <span>Back to Mode Selection</span>
+                    <span>저장 방식 다시 고르기</span>
                 </button>
             </div>
         </div>

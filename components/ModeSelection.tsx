@@ -13,7 +13,7 @@ export const ModeSelection = () => {
                 <h1 className="text-3xl font-black italic tracking-tighter text-tennis-green">
                     TENNIS MATE
                 </h1>
-                <p className="text-slate-400">Choose how you want to play</p>
+                <p className="text-slate-400">기록을 어디에 남길까요?</p>
             </div>
 
             <div className="grid gap-4 w-full max-w-sm">
@@ -25,9 +25,9 @@ export const ModeSelection = () => {
                         <User size={24} />
                     </div>
                     <div className="text-left">
-                        <h3 className="font-bold text-lg">Guest Mode</h3>
-                        <p className="text-sm text-slate-400">No backend required. Data is saved on this device only.</p>
-                        <p className="text-xs text-slate-500 mt-1">백엔드 불필요. 이 기기에만 데이터 저장.</p>
+                        <h3 className="font-bold text-lg">이 폰에만 저장</h3>
+                        <p className="text-sm text-slate-300">바로 시작, 가입 불필요</p>
+                        <p className="text-xs text-slate-400 mt-1">Guest Mode</p>
                     </div>
                 </button>
 
@@ -39,9 +39,9 @@ export const ModeSelection = () => {
                         <Sheet size={24} />
                     </div>
                     <div className="text-left">
-                        <h3 className="font-bold text-lg">Google Sheets Mode</h3>
-                        <p className="text-sm text-slate-400">Use your own Google Sheets. Free and you own your data.</p>
-                        <p className="text-xs text-slate-500 mt-1">내 구글 시트 연동. 무료, 데이터 직접 관리.</p>
+                        <h3 className="font-bold text-lg">내 구글 시트에 저장</h3>
+                        <p className="text-sm text-slate-300">무료, 기록을 직접 보관하고 관리</p>
+                        <p className="text-xs text-slate-400 mt-1">Google Sheets Mode</p>
                     </div>
                 </button>
 
@@ -53,9 +53,9 @@ export const ModeSelection = () => {
                         <Database size={24} />
                     </div>
                     <div className="text-left">
-                        <h3 className="font-bold text-lg">Cloud Mode</h3>
-                        <p className="text-sm text-slate-400">Sync with Supabase. Save history and stats forever.</p>
-                        <p className="text-xs text-slate-500 mt-1">클라우드 동기화. 기록과 통계 영구 보관.</p>
+                        <h3 className="font-bold text-lg">모임 기록 함께 보기</h3>
+                        <p className="text-sm text-slate-300">이 앱을 쓰는 누구나 보고 고칠 수 있는 공용 기록</p>
+                        <p className="text-xs text-slate-400 mt-1">Cloud Mode</p>
                     </div>
                 </button>
             </div>
@@ -66,14 +66,14 @@ export const ModeSelection = () => {
                     href={GITHUB_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-slate-500 hover:text-white transition-colors text-sm"
+                    className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-sm"
                 >
                     <Github size={18} />
-                    <span>View on GitHub</span>
+                    <span>GitHub에서 보기</span>
                 </a>
-                <p className="text-[10px] text-slate-600 flex items-center gap-1">
+                <p className="text-xs text-slate-400 flex items-center gap-1">
                     <Heart size={10} className="text-red-500" />
-                    Made with love for tennis enthusiasts
+                    테니스를 좋아하는 분들을 위해 만들었습니다
                 </p>
             </div>
         </div>

@@ -3,6 +3,10 @@ import { DataService } from './DataService';
 import { recalculatePlayerStats } from '../utils/statsUtils';
 
 const STORAGE_KEY_WEB_APP_URL = 'tennis-mate-google-sheets-url';
+const SHEET_MATCH_PREFIX = 'gs-match-';
+
+/** True for a past match read from the sheet, as opposed to one played in the current session */
+export const isSheetMatch = (match: Match) => match.id.startsWith(SHEET_MATCH_PREFIX);
 
 /**
  * GoogleSheetsDataService
@@ -226,7 +230,7 @@ export class GoogleSheetsDataService implements DataService {
                 // Create match object
                 // Create match object
                 const match: Match = {
-                    id: `gs-match-${timestamp}-${index}`,
+                    id: `${SHEET_MATCH_PREFIX}${timestamp}-${index}`,
                     timestamp,
                     teamA,
                     teamB,
@@ -277,15 +281,17 @@ export class GoogleSheetsDataService implements DataService {
      * Save match with player names (helper method)
      */
     async saveMatchWithNames(match: Match, players: Player[], location?: string, sessionDate?: string): Promise<void> {
-        await this.saveBatchWithNames([match], players, location, sessionDate);
+        const [result] = await this.saveBatchWithNames([match], players, location, sessionDate);
+        if (result.status === 'rejected') throw result.reason;
     }
 
     /**
      * Save multiple matches to Google Sheets in one operation (optional batch logic)
      * Note: Current script might only handle one, but we send as an array if needed.
      * Or we loop here for now.
+     * Returns one settled result per match, in order, so the caller knows which rows were written.
      */
-    async saveBatchWithNames(matches: Match[], players: Player[], location?: string, sessionDate?: string): Promise<void> {
+    async saveBatchWithNames(matches: Match[], players: Player[], location?: string, sessionDate?: string): Promise<PromiseSettledResult<void>[]> {
         if (!this.webAppUrl) {
             throw new Error('Web App URL not configured');
         }
@@ -327,14 +333,27 @@ export class GoogleSheetsDataService implements DataService {
         // Actually, many scripts expect one object.
         // I'll send them one by one but in parallel to be "all at once" from UI perspective.
 
-        await Promise.all(payloads.map(payload =>
-            fetch(this.webAppUrl!, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-        ));
+        return Promise.allSettled(payloads.map(payload => this.postRow(payload)));
+    }
+
+    private async postRow(payload: object): Promise<void> {
+        // text/plain keeps this a "simple" request: Apps Script cannot answer a CORS preflight.
+        // Its response is readable, so a failed save is no longer mistaken for a success.
+        const response = await fetch(this.webAppUrl!, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        // Apps Script reports script errors with HTTP 200, as {status: 'error'} or as an HTML page
+        const text = await response.text();
+        if (text.trimStart().startsWith('<')) throw new Error('Google Apps Script returned an error page');
+        let body: any = null;
+        try { body = JSON.parse(text); } catch { /* custom scripts may answer with plain text */ }
+        if (body?.status === 'error' || body?.result === 'error') {
+            throw new Error(body.message || body.error || 'Google Apps Script error');
+        }
     }
 
     async getAllPlayers(): Promise<Player[]> {
