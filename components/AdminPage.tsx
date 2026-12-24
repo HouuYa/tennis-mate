@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { adminLogin, verifyAdminToken, adminLogout } from '../services/adminAuthService';
+import { adminLogin, verifyAdminToken, adminLogout, runAdminOp } from '../services/adminAuthService';
+import type { AdminOp } from '../netlify/lib/adminOps';
 import { useToast } from '../context/ToastContext';
 import { Shield, Users, Calendar, Edit3, Trash2, Save, X, Plus, ChevronDown, ChevronUp, ArrowLeft, Loader2, Merge, Undo2, AlertTriangle, Check } from 'lucide-react';
 import { Tab } from '../types';
@@ -47,13 +48,20 @@ type PendingOp =
   | { id: string; type: 'edit-score'; matchId: string; sessionId: string; oldScoreA: number; oldScoreB: number; newScoreA: number; newScoreB: number }
   | { id: string; type: 'delete-match'; match: AdminMatch };
 
+// 서버에는 처리에 필요한 ID와 값만 보낸다
+const toAdminOp = (op: PendingOp): AdminOp => {
+  switch (op.type) {
+    case 'delete-player': return { type: op.type, playerId: op.player.id };
+    case 'delete-session': return { type: op.type, sessionId: op.session.id };
+    case 'delete-match': return { type: op.type, matchId: op.match.id };
+    default: return op;
+  }
+};
+
 let opCounter = 0;
 const nextOpId = () => `op-${++opCounter}`;
 
 // Auth is now handled server-side via Netlify Function + JWT (adminAuthService.ts)
-
-// RLS diagnostic result type
-type RlsDiag = { canSelect: boolean; canInsert: boolean; canUpdate: boolean; canDelete: boolean; error?: string };
 
 export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const { showToast } = useToast();
@@ -77,9 +85,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const [pendingOps, setPendingOps] = useState<PendingOp[]>([]);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [committing, setCommitting] = useState(false);
-
-  // RLS diagnostic
-  const [rlsDiag, setRlsDiag] = useState<RlsDiag | null>(null);
 
   // Edit state
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
@@ -156,41 +161,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     return [];
   }, [pendingOps, activeSection]);
 
-  // --- RLS Diagnostic: tests INSERT/UPDATE/DELETE on players table ---
-  const runRlsDiagnostic = async () => {
-    const diag: RlsDiag = { canSelect: false, canInsert: false, canUpdate: false, canDelete: false };
-    try {
-      // 1. SELECT test
-      const { error: selErr } = await supabase.from('players').select('id').limit(1);
-      diag.canSelect = !selErr;
-      if (selErr) { diag.error = `SELECT: ${selErr.message}`; setRlsDiag(diag); return; }
-
-      // 2. INSERT test
-      const testName = `__rls_test_${Date.now()}`;
-      const { data: inserted, error: insErr } = await supabase
-        .from('players').insert({ name: testName }).select().single();
-      diag.canInsert = !insErr && !!inserted;
-      if (insErr || !inserted) { diag.error = `INSERT: ${insErr?.message || 'no data returned'}`; setRlsDiag(diag); return; }
-
-      const testId = inserted.id;
-
-      // 3. UPDATE test
-      const { data: updated, error: updErr } = await supabase
-        .from('players').update({ name: testName + '_upd' }).eq('id', testId).select();
-      diag.canUpdate = !updErr && (updated?.length ?? 0) > 0;
-      if (updErr || !updated?.length) { diag.error = `UPDATE: ${updErr?.message || 'RLS blocked - 0 rows affected'}`; }
-
-      // 4. DELETE test
-      const { data: deleted, error: delErr } = await supabase
-        .from('players').delete().eq('id', testId).select();
-      diag.canDelete = !delErr && (deleted?.length ?? 0) > 0;
-      if (delErr || !deleted?.length) { diag.error = `DELETE: ${delErr?.message || 'RLS blocked - 0 rows affected'}`; }
-    } catch (e) {
-      diag.error = `Exception: ${e instanceof Error ? e.message : String(e)}`;
-    }
-    setRlsDiag(diag);
-  };
-
   // Verify saved token on mount (server-side validation)
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -208,7 +178,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   useEffect(() => {
     if (isAuthenticated) {
       loadAllData();
-      runRlsDiagnostic();
     }
   }, [isAuthenticated]);
 
@@ -243,7 +212,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setEditingMatchId(null); setEditMatchScoreA(0); setEditMatchScoreB(0);
     setEditingSessionId(null); setEditSessionLocation('');
     setMergeSourceId(null); setMergeTargetId(null);
-    setRlsDiag(null);
   };
 
   const loadAllData = async () => {
@@ -376,16 +344,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setShowConfirmModal(false);
     setCommitting(true);
 
-    // Warn if RLS diagnostic failed
-    if (rlsDiag && !rlsDiag.canDelete) {
-      const proceed = window.confirm(
-        'Supabase DELETE 권한이 없는 것으로 진단되었습니다.\n' +
-        'Supabase Dashboard에서 RLS Policy를 먼저 확인하시겠습니까?\n\n' +
-        '계속 진행하려면 "확인"을 누르세요.'
-      );
-      if (!proceed) { setCommitting(false); return; }
-    }
-
     // Snapshot ops to avoid closure issues
     const opsToCommit = [...pendingOps];
     let successCount = 0;
@@ -402,162 +360,11 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
 
     for (const op of sortedOps) {
       try {
-        switch (op.type) {
-          case 'merge': {
-            // 1. Fetch ALL matches that reference the removeId
-            const { data: allMatches, error: fetchErr } = await supabase
-              .from('matches')
-              .select('*');
-            if (fetchErr) {
-              errors.push(`병합 매치 조회 실패: ${fetchErr.message} (code: ${fetchErr.code})`);
-              continue;
-            }
-
-            const toUpdate = (allMatches || []).filter((m: AdminMatch) =>
-              m.team_a.player1Id === op.removeId ||
-              m.team_a.player2Id === op.removeId ||
-              m.team_b.player1Id === op.removeId ||
-              m.team_b.player2Id === op.removeId
-            );
-            let matchUpdateFailed = false;
-            for (const m of toUpdate) {
-              const newTeamA = {
-                player1Id: m.team_a.player1Id === op.removeId ? op.keepId : m.team_a.player1Id,
-                player2Id: m.team_a.player2Id === op.removeId ? op.keepId : m.team_a.player2Id,
-              };
-              const newTeamB = {
-                player1Id: m.team_b.player1Id === op.removeId ? op.keepId : m.team_b.player1Id,
-                player2Id: m.team_b.player2Id === op.removeId ? op.keepId : m.team_b.player2Id,
-              };
-              const { data: updated, error: updateErr } = await supabase
-                .from('matches')
-                .update({ team_a: newTeamA, team_b: newTeamB })
-                .eq('id', m.id)
-                .select();
-              if (updateErr) {
-                errors.push(`병합 매치 업데이트 실패: ${updateErr.message} (code: ${updateErr.code})`);
-                matchUpdateFailed = true;
-                break;
-              }
-              if (!updated || updated.length === 0) {
-                errors.push(`병합 매치 업데이트 실패: RLS 권한 부족 (match ${m.id})`);
-                matchUpdateFailed = true;
-                break;
-              }
-            }
-            if (matchUpdateFailed) continue;
-
-            // 2. Delete session_players for removed player
-            const { error: spErr } = await supabase
-              .from('session_players')
-              .delete()
-              .eq('player_id', op.removeId);
-            if (spErr) {
-              errors.push(`병합 세션 플레이어 삭제 실패: ${spErr.message} (code: ${spErr.code})`);
-              continue;
-            }
-
-            // 3. Delete the removed player (verify with .select())
-            const { data: deletedPlayer, error: delErr } = await supabase
-              .from('players')
-              .delete()
-              .eq('id', op.removeId)
-              .select();
-            if (delErr) {
-              errors.push(`병합 선수 삭제 실패: ${delErr.message} (code: ${delErr.code})`);
-              continue;
-            }
-            if (!deletedPlayer || deletedPlayer.length === 0) {
-              errors.push(`병합 선수 삭제 실패: RLS DELETE 권한 없음 (player ${op.removeId})`);
-              continue;
-            }
-            successCount++;
-            break;
-          }
-
-          case 'rename': {
-            const { data: updated, error } = await supabase
-              .from('players')
-              .update({ name: op.newName })
-              .eq('id', op.playerId)
-              .select();
-            if (error) { errors.push(`이름 변경 실패: ${error.message} (code: ${error.code})`); continue; }
-            if (!updated || updated.length === 0) { errors.push(`이름 변경 실패: RLS UPDATE 권한 없음`); continue; }
-            successCount++;
-            break;
-          }
-
-          case 'delete-player': {
-            // Explicitly delete session_players first (belt-and-suspenders with CASCADE)
-            const { error: spErr } = await supabase
-              .from('session_players')
-              .delete()
-              .eq('player_id', op.player.id);
-            const { data: deleted, error } = await supabase
-              .from('players')
-              .delete()
-              .eq('id', op.player.id)
-              .select();
-            if (error) { errors.push(`선수 삭제 실패 (${op.player.name}): ${error.message} (code: ${error.code})`); continue; }
-            if (!deleted || deleted.length === 0) {
-              errors.push(`선수 삭제 실패 (${op.player.name}): RLS DELETE 권한 없음 - Supabase Dashboard에서 players 테이블의 DELETE policy를 확인하세요`);
-              continue;
-            }
-            successCount++;
-            break;
-          }
-
-          case 'edit-location': {
-            const { data: updated, error } = await supabase
-              .from('sessions')
-              .update({ location: op.newLocation || null })
-              .eq('id', op.sessionId)
-              .select();
-            if (error) { errors.push(`장소 변경 실패: ${error.message}`); continue; }
-            if (!updated || updated.length === 0) { errors.push(`장소 변경 실패: RLS UPDATE 권한 없음`); continue; }
-            successCount++;
-            break;
-          }
-
-          case 'delete-session': {
-            const { data: deleted, error } = await supabase
-              .from('sessions')
-              .delete()
-              .eq('id', op.session.id)
-              .select();
-            if (error) { errors.push(`세션 삭제 실패: ${error.message}`); continue; }
-            if (!deleted || deleted.length === 0) { errors.push(`세션 삭제 실패: RLS DELETE 권한 없음`); continue; }
-            successCount++;
-            break;
-          }
-
-          case 'edit-score': {
-            const { data: updated, error } = await supabase
-              .from('matches')
-              .update({ score_a: op.newScoreA, score_b: op.newScoreB })
-              .eq('id', op.matchId)
-              .select();
-            if (error) { errors.push(`점수 변경 실패: ${error.message}`); continue; }
-            if (!updated || updated.length === 0) { errors.push(`점수 변경 실패: RLS UPDATE 권한 없음`); continue; }
-            successCount++;
-            break;
-          }
-
-          case 'delete-match': {
-            const { data: deleted, error } = await supabase
-              .from('matches')
-              .delete()
-              .eq('id', op.match.id)
-              .select();
-            if (error) { errors.push(`매치 삭제 실패: ${error.message}`); continue; }
-            if (!deleted || deleted.length === 0) { errors.push(`매치 삭제 실패: RLS DELETE 권한 없음`); continue; }
-            successCount++;
-            break;
-          }
-        }
+        await runAdminOp(toAdminOp(op));
+        successCount++;
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        errors.push(`${op.type} 처리 중 예외: ${msg}`);
+        errors.push(`${opDescription(op)} 실패: ${msg}`);
         console.error(`[Admin] Op ${op.type} exception:`, err);
       }
     }
@@ -716,25 +523,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
           </button>
         </div>
       </div>
-
-      {/* RLS Diagnostic Banner */}
-      {rlsDiag && (!rlsDiag.canDelete || !rlsDiag.canUpdate) && (
-        <div className="mx-2 p-3 bg-red-900/30 border border-red-700/50 rounded-lg space-y-1">
-          <p className="text-xs font-bold text-red-400 flex items-center gap-1">
-            <AlertTriangle size={14} /> Supabase RLS 권한 문제 감지
-          </p>
-          <div className="flex gap-2 text-[10px]">
-            <span className={rlsDiag.canSelect ? 'text-green-400' : 'text-red-400'}>SELECT: {rlsDiag.canSelect ? 'OK' : 'FAIL'}</span>
-            <span className={rlsDiag.canInsert ? 'text-green-400' : 'text-red-400'}>INSERT: {rlsDiag.canInsert ? 'OK' : 'FAIL'}</span>
-            <span className={rlsDiag.canUpdate ? 'text-green-400' : 'text-red-400'}>UPDATE: {rlsDiag.canUpdate ? 'OK' : 'FAIL'}</span>
-            <span className={rlsDiag.canDelete ? 'text-green-400' : 'text-red-400'}>DELETE: {rlsDiag.canDelete ? 'OK' : 'FAIL'}</span>
-          </div>
-          {rlsDiag.error && <p className="text-[10px] text-red-300 break-all">{rlsDiag.error}</p>}
-          <p className="text-[10px] text-slate-400">
-            Supabase Dashboard &gt; Authentication &gt; Policies 에서 players 테이블에 DELETE/UPDATE policy를 추가하세요.
-          </p>
-        </div>
-      )}
 
       {/* Section Tabs */}
       <div className="flex gap-2 px-2">

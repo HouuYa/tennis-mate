@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run utils services"
+    "test": "vitest run utils services netlify"
   },
   "dependencies": {
     "@google/genai": "^1.31.0",
