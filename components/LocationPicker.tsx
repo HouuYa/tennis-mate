@@ -89,12 +89,12 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
                     const detectedLocation = displayAddress || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
                     onChange(detectedLocation);
-                    showToast('Location detected', 'success');
+                    showToast('현재 위치를 입력했습니다.', 'success');
                 } catch (error) {
                     // Fallback to coordinates
                     const { latitude, longitude } = position.coords;
                     onChange(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
-                    showToast('Location detected (coordinates)', 'success');
+                    showToast('주소를 찾지 못해 좌표로 입력했습니다.', 'success');
                 }
                 setGettingLocation(false);
             },
@@ -126,21 +126,23 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
     return (
         <div className={`space-y-2 ${className}`}>
-            <label className="text-xs font-bold text-slate-500 uppercase">Location</label>
+            <label className="text-xs font-bold text-slate-400">장소</label>
             <div className="flex items-center gap-2 bg-slate-800 px-3 rounded-lg border border-slate-700 focus-within:border-tennis-green transition-colors">
                 <MapPin size={16} className="text-tennis-green" />
                 <input
                     type="text"
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    placeholder="Where are you playing?"
-                    className="bg-transparent py-3 text-white placeholder-slate-500 text-sm w-full outline-none"
+                    placeholder="예: 올림픽공원"
+                    aria-label="장소"
+                    className="bg-transparent py-3 text-white placeholder-slate-400 text-base w-full min-w-0 outline-none"
                 />
                 <button
                     onClick={handleGetLocation}
                     disabled={gettingLocation}
-                    className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition-colors disabled:opacity-50"
-                    title="Use my location"
+                    className="p-3 rounded-lg bg-slate-700 hover:bg-slate-600 transition-colors disabled:opacity-50"
+                    title="현재 위치 사용"
+                    aria-label="현재 위치 사용"
                 >
                     {gettingLocation ? <Loader2 size={16} className="animate-spin text-tennis-green" /> : <Locate size={16} className="text-tennis-green" />}
                 </button>
@@ -155,12 +157,13 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                             }
                         }}
                         value={allSuggestions.includes(value) ? value : ""}
-                        className="w-full bg-slate-800 text-slate-300 p-2 text-sm rounded-lg border border-slate-700 outline-none focus:border-tennis-green transition-colors"
+                        aria-label="이전 장소에서 선택"
+                        className="w-full bg-slate-800 text-slate-300 p-2 text-base rounded-lg border border-slate-700 outline-none focus:border-tennis-green transition-colors"
                     >
-                        <option value="" disabled>Select from global list...</option>
+                        <option value="" disabled>이전 장소에서 선택</option>
                         {allSuggestions.map((loc, idx) => (
                             <option key={idx} value={loc}>
-                                {loc}
+                                {loc === 'Unknown Location' ? '장소 미정' : loc}
                             </option>
                         ))}
                     </select>

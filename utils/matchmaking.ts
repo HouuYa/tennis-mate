@@ -1,62 +1,35 @@
 import { Player, Match } from '../types';
 
+type Pairing = { teamA: string[]; teamB: string[] };
+type ScheduledMatch = Pairing & { restingPlayerName?: string };
+
 /**
  * Generates a single next match based on history.
  */
 export const generateNextMatch = (
   allPlayers: Player[],
-  matchHistory: Match[],
-  nextMatchIndexOverride?: number
-): { teamA: string[]; teamB: string[]; restingPlayerName?: string } | null => {
-
-  const activePlayers = allPlayers;
-  const totalActive = activePlayers.length;
-
-  if (totalActive < 4) return null;
-
-  // Logic: "Reverse Order Rest"
-  let playingPlayers: Player[] = [];
-  let restingPlayerName: string | undefined = undefined;
-
-  const matchCount = nextMatchIndexOverride !== undefined ? nextMatchIndexOverride : matchHistory.length;
-
-  if (totalActive === 4) {
-    playingPlayers = [...activePlayers];
-  } else {
-    // Formula: RestIndex = (Total - 1) - (MatchCount % Total)
-    const offset = matchCount % totalActive;
-    const restIndex = (totalActive - 1 - offset + totalActive) % totalActive;
-    
-    const restingPlayer = activePlayers[restIndex];
-    restingPlayerName = restingPlayer.name;
-    
-    playingPlayers = activePlayers.filter((_, idx) => idx !== restIndex);
-  }
-
-  if (playingPlayers.length > 4) {
-     playingPlayers = playingPlayers.slice(0, 4);
-  }
-
-  // Optimize Pairings
-  return optimizePairings(playingPlayers, matchHistory, restingPlayerName);
+  matchHistory: Match[]
+): ScheduledMatch | null => {
+  if (allPlayers.length < 4) return null;
+  return selectNextMatch(allPlayers, matchHistory.map(toPairing));
 };
 
 /**
  * Generates a full schedule for a session.
- * Optimized for 4 and 5 players to ensure perfect rotation.
+ * A fresh session with 4-8 players uses a preset rotation; anything else is picked match by match.
  */
 export const generateSessionSchedule = (
   allPlayers: Player[],
   existingMatches: Match[],
   count: number
-): Array<{ teamA: string[]; teamB: string[]; restingPlayerName?: string }> => {
+): ScheduledMatch[] => {
 
   const activePlayers = allPlayers;
   const totalActive = activePlayers.length;
 
   if (totalActive < 4) return [];
 
-  const schedule: Array<{ teamA: string[]; teamB: string[]; restingPlayerName?: string }> = [];
+  const schedule: ScheduledMatch[] = [];
   
   // Use indices relative to the activePlayers array
   // 1-factorization based presets for optimal partner rotation
@@ -87,15 +60,15 @@ export const generateSessionSchedule = (
       [[1,5], [2,3]], // 2&6 vs 3&4, BYE: 1,5
       [[0,1], [4,5]]  // 1&2 vs 5&6, BYE: 3,4
     ],
-    // 7명: 7라운드, 8명 스케줄에서 더미(8번)와 짝인 선수 휴식
+    // 7명: 7게임, 각 4게임씩, 파트너 중복 없음, 연속 휴식 없음 (첫 행을 한 칸씩 순환)
     7: [
-      [[2,5], [3,4]], // R1: (3,6) vs (4,5), BYE: P1
-      [[1,4], [2,3]], // R2: (2,5) vs (3,4), BYE: P6
-      [[0,5], [6,4]], // R3: (1,6) vs (7,5), BYE: P4
-      [[0,4], [5,3]], // R4: (1,5) vs (6,4), BYE: P2
-      [[0,3], [4,2]], // R5: (1,4) vs (5,3), BYE: P7
-      [[0,2], [3,1]], // R6: (1,3) vs (4,2), BYE: P5
-      [[3,6], [4,5]]  // R7: (4,7) vs (5,6), BYE: P3
+      [[0,1], [3,5]], // 1&2 vs 4&6, BYE: 3,5,7
+      [[1,2], [4,6]], // 2&3 vs 5&7, BYE: 1,4,6
+      [[2,3], [5,0]], // 3&4 vs 6&1, BYE: 2,5,7
+      [[3,4], [6,1]], // 4&5 vs 7&2, BYE: 1,3,6
+      [[4,5], [0,2]], // 5&6 vs 1&3, BYE: 2,4,7
+      [[5,6], [1,3]], // 6&7 vs 2&4, BYE: 1,3,5
+      [[6,0], [2,4]]  // 7&1 vs 3&5, BYE: 2,4,6
     ],
     // 8명: 7라운드 x 2코트 = 14게임, 1-factorization 기반
     8: [
@@ -123,80 +96,100 @@ export const generateSessionSchedule = (
     ]
   };
 
-  for (let i = 0; i < count; i++) {
-    const currentMatchIndex = existingMatches.length + i;
-    
-    // Check if we can use a preset (only if starting fresh or following strict pattern)
-    // To keep it simple, if totalActive is 4, 5, or 7, we use the preset modulo index
-    if (PRESETS[totalActive]) {
-        const roundIndex = i % PRESETS[totalActive].length; // Use 'i' to follow sequence from start of generation
-        const config = PRESETS[totalActive][roundIndex];
-        
-        // Map indices back to player IDs
-        const p = activePlayers;
-        const teamAIds = [p[config[0][0]].id, p[config[0][1]].id];
-        const teamBIds = [p[config[1][0]].id, p[config[1][1]].id];
-        
-        // Find who is resting (not in the config)
-        const playingIds = [...teamAIds, ...teamBIds];
-        const resting = activePlayers.find(pl => !playingIds.includes(pl.id));
+  // Presets assume everyone starts level, so they only apply to a fresh session
+  const preset = existingMatches.length === 0 ? PRESETS[totalActive] : undefined;
+  const history = existingMatches.map(toPairing);
 
-        schedule.push({
-            teamA: teamAIds,
-            teamB: teamBIds,
-            restingPlayerName: resting?.name
-        });
+  for (let i = 0; i < count; i++) {
+    if (preset) {
+      const [teamA, teamB] = preset[i % preset.length].map(team => team.map(idx => activePlayers[idx].id));
+      schedule.push({ teamA, teamB, restingPlayerName: getRestingNames(activePlayers, [...teamA, ...teamB]) });
     } else {
-        // Dynamic generation for other counts or overflow
-        const next = generateNextMatch(allPlayers, existingMatches, currentMatchIndex);
-        if (next) schedule.push(next);
+      const next = selectNextMatch(activePlayers, history);
+      schedule.push(next);
+      history.push(next);
     }
   }
 
   return schedule;
 };
 
+const toPairing = (m: Match): Pairing => ({
+  teamA: [m.teamA.player1Id, m.teamA.player2Id],
+  teamB: [m.teamB.player1Id, m.teamB.player2Id]
+});
 
-// Helper to find best combo based on history cost
-const optimizePairings = (
-    playingPlayers: Player[], 
-    matchHistory: Match[],
-    restingPlayerName?: string
-) => {
-    const getPartnershipCount = (p1Id: string, p2Id: string) => {
-        return matchHistory.filter(m => {
-          const teamA = [m.teamA.player1Id, m.teamA.player2Id];
-          const teamB = [m.teamB.player1Id, m.teamB.player2Id];
-          const togetherInA = teamA.includes(p1Id) && teamA.includes(p2Id);
-          const togetherInB = teamB.includes(p1Id) && teamB.includes(p2Id);
-          return togetherInA || togetherInB;
-        }).length;
-      };
-    
-      const p = playingPlayers;
-      // Possible unique pairings for 4 people
-      const combos = [
-        { teamA: [p[0], p[1]], teamB: [p[2], p[3]] }, // 0+1 vs 2+3
-        { teamA: [p[0], p[2]], teamB: [p[1], p[3]] }, // 0+2 vs 1+3
-        { teamA: [p[0], p[3]], teamB: [p[1], p[2]] }, // 0+3 vs 1+2
-      ];
-    
-      // Pick the combo with the least prior partnerships
-      const scoredCombos = combos.map(combo => {
-        const costA = getPartnershipCount(combo.teamA[0].id, combo.teamA[1].id);
-        const costB = getPartnershipCount(combo.teamB[0].id, combo.teamB[1].id);
-        return { ...combo, totalCost: costA + costB };
+const getRestingNames = (players: Player[], playingIds: string[]): string | undefined =>
+  players.filter(p => !playingIds.includes(p.id)).map(p => p.name).join(', ') || undefined;
+
+// Picks the 4 players with the fewest games (ties: least met so far with 9+ players, then longest rest, then list order) and pairs them up
+const selectNextMatch = (players: Player[], history: Pairing[]): ScheduledMatch => {
+  const games = new Map<string, number>();
+  const lastPlayed = new Map<string, number>();
+
+  // A late joiner starts at the lowest count of those who have already played, so they rotate
+  // like everyone else instead of playing non-stop to catch up. While that lowest count is still
+  // 1, a player without games is just waiting for their first turn and stays at 0.
+  const startingCount = () => {
+    const lowest = games.size ? Math.min(...games.values()) : 0;
+    return lowest > 1 ? lowest : 0;
+  };
+
+  history.forEach((match, index) => {
+    const start = startingCount();
+    [...match.teamA, ...match.teamB]
+      .filter(id => players.some(p => p.id === id))
+      .forEach(id => {
+        games.set(id, (games.get(id) ?? start) + 1);
+        lastPlayed.set(id, index);
       });
-    
-      // Shuffle slightly to break ties randomly
-      scoredCombos.sort(() => Math.random() - 0.5);
-      // Sort by cost
-      scoredCombos.sort((a, b) => a.totalCost - b.totalCost);
-    
-      const best = scoredCombos[0];
-      return {
-        teamA: [best.teamA[0].id, best.teamA[1].id],
-        teamB: [best.teamB[0].id, best.teamB[1].id],
-        restingPlayerName
-      };
-}
+  });
+
+  const start = startingCount();
+  const gamesOf = (id: string) => games.get(id) ?? start;
+  const lastPlayedOf = (id: string) => lastPlayed.get(id) ?? -1;
+
+  // Chosen one by one: resting time alone would keep the same foursomes together with 12 or 16 players.
+  // Up to 8 players mix anyway, and there it would only cause long unbroken streaks.
+  const mixGroups = players.length > 8;
+  const playingIds: string[] = [];
+  const metCount = (id: string) =>
+    history.reduce((sum, m) => {
+      const ids = [...m.teamA, ...m.teamB];
+      return ids.includes(id) ? sum + playingIds.filter(other => ids.includes(other)).length : sum;
+    }, 0);
+
+  while (playingIds.length < 4) {
+    const [next] = players
+      .filter(p => !playingIds.includes(p.id))
+      .map(p => ({ id: p.id, met: mixGroups ? metCount(p.id) : 0 }))
+      .sort((a, b) => gamesOf(a.id) - gamesOf(b.id) || a.met - b.met || lastPlayedOf(a.id) - lastPlayedOf(b.id));
+    playingIds.push(next.id);
+  }
+
+  return { ...optimizePairings(playingIds, history), restingPlayerName: getRestingNames(players, playingIds) };
+};
+
+// Of the 3 possible pairings, picks the fewest repeated partners, then the fewest repeated opponents
+const optimizePairings = ([a, b, c, d]: string[], history: Pairing[]): Pairing => {
+  const partnerCount = (x: string, y: string) =>
+    history.filter(m => [m.teamA, m.teamB].some(team => team.includes(x) && team.includes(y))).length;
+  const opponentCount = (x: string, y: string) =>
+    history.filter(m =>
+      (m.teamA.includes(x) && m.teamB.includes(y)) || (m.teamA.includes(y) && m.teamB.includes(x))
+    ).length;
+
+  const scored = [
+    { teamA: [a, b], teamB: [c, d] },
+    { teamA: [a, c], teamB: [b, d] },
+    { teamA: [a, d], teamB: [b, c] }
+  ].map(({ teamA, teamB }) => ({
+    teamA,
+    teamB,
+    partners: partnerCount(teamA[0], teamA[1]) + partnerCount(teamB[0], teamB[1]),
+    opponents: teamA.flatMap(x => teamB.map(y => opponentCount(x, y))).reduce((sum, n) => sum + n, 0)
+  }));
+
+  scored.sort((x, y) => x.partners - y.partners || x.opponents - y.opponents);
+  return { teamA: scored[0].teamA, teamB: scored[0].teamB };
+};

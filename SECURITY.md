@@ -140,7 +140,7 @@ CREATE POLICY "Admins can delete" ON public.players
 ### 3. CORS 전체 허용
 - **위치**: `netlify/functions/admin-auth.ts` (`Access-Control-Allow-Origin: *`)
 - **영향**: 모든 도메인에서 Admin API 호출 가능
-- **완화**: Admin 로그인은 UI 접근 제어용, 실제 데이터는 RLS 보호
+- **완화**: 없음. Admin 로그인은 화면 접근만 막음. 경기·선수 데이터는 RLS가 전체 공개(`USING (true)`)라서 anon key로 누구나 수정·삭제 가능
 
 ---
 

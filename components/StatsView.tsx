@@ -36,46 +36,53 @@ export const StatsView: React.FC = () => {
   const showAICoach = mode !== 'LOCAL'; // Hide in Guest mode
 
   const copyShareLink = () => {
-    const link = getShareableLink();
+    let link: string;
+    try {
+      link = getShareableLink();
+    } catch (error) {
+      console.error('Failed to build share link:', error);
+      showToast("링크를 만들지 못했습니다. '백업 복사'를 이용해 주세요.", "error");
+      return;
+    }
     if (link.length > 2000) {
-      showToast("Warning: Data is too large for a URL. Please use 'Copy JSON' instead.", "warning");
+      showToast("기록이 많아 링크가 열리지 않을 수 있습니다. '백업 복사'를 이용해 주세요.", "warning");
     }
     navigator.clipboard.writeText(link).then(() => {
-      showToast("Link copied! Anyone with this link can view the current stats.", "success");
+      showToast("링크를 복사했습니다.", "success");
     });
   };
 
   const copyExportJson = () => {
     const data = exportData();
     navigator.clipboard.writeText(data).then(() => {
-      showToast("JSON Data copied to clipboard! Paste this in another device.", "success");
+      showToast("백업 데이터를 복사했습니다. 다른 기기의 '가져오기'에 붙여 넣으세요.", "success");
     });
   };
 
   const copyStatsText = () => {
-    let text = "[Leaderboard]\n";
-    text += "Name   | M | W | D | L | Game+/-\n";
+    let text = "[순위표]\n";
+    text += "이름 | 경기 | 승 | 무 | 패 | 득실\n";
     text += "--------------------------------\n";
     sortedPlayers.forEach(p => {
       const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
-      const gameDiffStr = gameDiff > 0 ? `+ ${gameDiff} ` : `${gameDiff} `;
+      const gameDiffStr = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
       const name = p.name.length > 6 ? p.name.substring(0, 5) + '.' : p.name;
       const draws = p.stats.draws || 0;
 
-      text += `${name.padEnd(6)} | ${p.stats.matchesPlayed} | ${p.stats.wins} | ${draws} | ${p.stats.losses} | ${gameDiffStr} \n`;
+      text += `${name.padEnd(6)} | ${p.stats.matchesPlayed} | ${p.stats.wins} | ${draws} | ${p.stats.losses} | ${gameDiffStr}\n`;
     });
     navigator.clipboard.writeText(text).then(() => {
-      showToast("Stats text copied to clipboard!", "success");
+      showToast("순위표를 복사했습니다.", "success");
     });
   };
 
   const handleImport = () => {
     if (importData(importText)) {
-      showToast("Data imported successfully!", "success");
+      showToast("데이터를 가져왔습니다.", "success");
       setShowImport(false);
       setImportText('');
     } else {
-      showToast("Invalid data format.", "error");
+      showToast("데이터 형식이 올바르지 않습니다.", "error");
     }
   };
 
@@ -96,11 +103,11 @@ export const StatsView: React.FC = () => {
             <PieChart size={24} />
           </div>
           <div className="text-left">
-            <h3 className="font-bold text-slate-200 group-hover:text-purple-300">Player Analytics</h3>
-            <p className="text-xs text-slate-500">개인별 승률, 파트너 궁합 & 라이벌 분석</p>
+            <h3 className="font-bold text-slate-200 group-hover:text-purple-300">선수별 분석</h3>
+            <p className="text-xs text-slate-400">승률, 잘 맞는 파트너, 상대 전적</p>
           </div>
         </div>
-        <div className="text-slate-500 group-hover:translate-x-1 transition-transform">→</div>
+        <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
       </button>
 
       {/* AI Coach Section - Collapsible like Advanced Analytics */}
@@ -117,11 +124,11 @@ export const StatsView: React.FC = () => {
                   <Sparkles size={24} />
                 </div>
                 <div className="text-left">
-                  <h3 className="font-bold text-slate-200 group-hover:text-indigo-300">AI Coach</h3>
-                  <p className="text-xs text-slate-500">Get insights & ask tennis questions</p>
+                  <h3 className="font-bold text-slate-200 group-hover:text-indigo-300">AI 코치</h3>
+                  <p className="text-xs text-slate-400">기록 분석과 테니스 규칙 질문</p>
                 </div>
               </div>
-              <div className="text-slate-500 group-hover:translate-x-1 transition-transform">→</div>
+              <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
             </button>
           ) : (
             <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-4">
@@ -129,13 +136,13 @@ export const StatsView: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Sparkles size={20} className="text-indigo-400" />
-                  <h3 className="font-bold text-slate-200">AI Coach</h3>
+                  <h3 className="font-bold text-slate-200">AI 코치</h3>
                 </div>
                 <button
                   onClick={() => setShowAICoachExpanded(false)}
-                  className="text-slate-500 hover:text-white text-sm px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 transition-colors"
+                  className="text-slate-300 hover:text-white text-sm px-4 py-2.5 rounded bg-slate-700 hover:bg-slate-600 transition-colors"
                 >
-                  Hide
+                  접기
                 </button>
               </div>
 
@@ -147,7 +154,7 @@ export const StatsView: React.FC = () => {
                     onKeyUpdate={(hasKey) => {
                       setHasApiKey(hasKey);
                       if (hasKey) {
-                        showToast('API Key saved! You can now use AI features.', 'success');
+                        showToast('API 키를 저장했습니다. 이제 AI 기능을 쓸 수 있습니다.', 'success');
                       }
                     }}
                   />
@@ -162,11 +169,11 @@ export const StatsView: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <BarChart3 size={18} className="text-indigo-400" />
                       <div className="text-left">
-                        <div className="font-semibold text-slate-200 text-sm">Analyze Stats</div>
-                        <div className="text-xs text-slate-500">Get AI insights on performance</div>
+                        <div className="font-semibold text-slate-200 text-sm">기록 분석</div>
+                        <div className="text-xs text-slate-400">AI가 경기 기록을 분석합니다</div>
                       </div>
                     </div>
-                    <div className="text-slate-500 group-hover:translate-x-1 transition-transform">→</div>
+                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
                   </button>
 
                   {/* Ask Question Button */}
@@ -177,11 +184,11 @@ export const StatsView: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <BookOpen size={18} className="text-indigo-400" />
                       <div className="text-left">
-                        <div className="font-semibold text-slate-200 text-sm">Ask Question</div>
-                        <div className="text-xs text-slate-500">Chat about tennis rules</div>
+                        <div className="font-semibold text-slate-200 text-sm">질문하기</div>
+                        <div className="text-xs text-slate-400">테니스 규칙을 물어보세요</div>
                       </div>
                     </div>
-                    <div className="text-slate-500 group-hover:translate-x-1 transition-transform">→</div>
+                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
                   </button>
 
                   {/* Manage Rules Button */}
@@ -192,11 +199,11 @@ export const StatsView: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <Settings size={18} className="text-slate-400" />
                       <div className="text-left">
-                        <div className="font-semibold text-slate-300 text-sm">Manage Rules</div>
-                        <div className="text-xs text-slate-500">Upload & update tennis rules DB</div>
+                        <div className="font-semibold text-slate-300 text-sm">규칙 자료 관리</div>
+                        <div className="text-xs text-slate-400">테니스 규칙 자료를 올리고 고칩니다</div>
                       </div>
                     </div>
-                    <div className="text-slate-500 group-hover:translate-x-1 transition-transform">→</div>
+                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
                   </button>
                 </div>
               )}
@@ -215,11 +222,12 @@ export const StatsView: React.FC = () => {
       )}
       {showTennisChat && <TennisRulesChatModal onClose={() => setShowTennisChat(false)} />}
       {showAdminETL && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto animate-in fade-in">
+        <div className="fixed inset-0 !mt-0 bg-black/80 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto animate-in fade-in">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full my-8 p-6 relative">
             <button
               onClick={() => setShowAdminETL(false)}
-              className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors z-10"
+              aria-label="닫기"
+              className="absolute top-2 right-2 p-2.5 text-slate-400 hover:text-white transition-colors z-10"
             >
               <X size={20} />
             </button>
@@ -232,39 +240,39 @@ export const StatsView: React.FC = () => {
       <div className="bg-slate-800 rounded-xl overflow-hidden shadow-lg border border-slate-700">
         <div className="p-4 bg-slate-900 border-b border-slate-700 flex items-center gap-2">
           <BarChart3 className="text-tennis-green" />
-          <h3 className="font-bold text-white">Detailed Leaderboard</h3>
+          <h3 className="font-bold text-white">순위표</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900/50 text-slate-400 uppercase text-xs">
+            <thead className="bg-slate-900/50 text-slate-400 text-xs whitespace-nowrap">
               <tr>
-                <th className="p-3">#</th>
-                <th className="p-3">Name</th>
-                <th className="p-3">M</th>
-                <th className="p-3 text-tennis-green">W</th>
-                <th className="p-3 text-blue-400">D</th>
-                <th className="p-3 text-red-400">L</th>
-                <th className="p-3 text-yellow-400 font-bold">PTS</th>
-                <th className="p-3 font-bold text-white">+/-</th>
+                <th className="px-2 py-3">#</th>
+                <th className="px-2 py-3">이름</th>
+                <th className="px-2 py-3 text-center">경기</th>
+                <th className="px-2 py-3 text-center text-tennis-green">승</th>
+                <th className="px-2 py-3 text-center text-blue-400">무</th>
+                <th className="px-2 py-3 text-center text-red-400">패</th>
+                <th className="px-2 py-3 text-center text-yellow-400 font-bold">승점</th>
+                <th className="px-2 py-3 text-center font-bold text-white">득실</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700">
               {sortedPlayers.map((p, idx) => {
                 const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
-                const gameDiffText = gameDiff > 0 ? `+ ${gameDiff} ` : `${gameDiff} `;
+                const gameDiffText = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
                 const draws = p.stats.draws || 0;
                 const points = calculatePoints(p);
 
                 return (
                   <tr key={p.id} className="hover:bg-slate-700/50">
-                    <td className="p-3 font-mono text-slate-500">{idx + 1}</td>
-                    <td className="p-3 font-bold text-white">{p.name}</td>
-                    <td className="p-3 text-center text-slate-300">{p.stats.matchesPlayed}</td>
-                    <td className="p-3 text-center text-tennis-green font-bold">{p.stats.wins}</td>
-                    <td className="p-3 text-center text-blue-400">{draws}</td>
-                    <td className="p-3 text-center text-red-400">{p.stats.losses}</td>
-                    <td className="p-3 text-center text-yellow-400 font-bold font-mono">{points}</td>
-                    <td className={`p - 3 text - center font - bold font - mono ${gameDiff > 0 ? 'text-tennis-green' : gameDiff < 0 ? 'text-red-400' : 'text-slate-400'} `}>
+                    <td className="px-2 py-3 font-mono text-slate-400">{idx + 1}</td>
+                    <td className="px-2 py-3 font-bold text-white [overflow-wrap:anywhere]">{p.name}</td>
+                    <td className="px-2 py-3 text-center text-slate-300">{p.stats.matchesPlayed}</td>
+                    <td className="px-2 py-3 text-center text-tennis-green font-bold">{p.stats.wins}</td>
+                    <td className="px-2 py-3 text-center text-blue-400">{draws}</td>
+                    <td className="px-2 py-3 text-center text-red-400">{p.stats.losses}</td>
+                    <td className="px-2 py-3 text-center text-yellow-400 font-bold font-mono">{points}</td>
+                    <td className={`px-2 py-3 text-center font-bold font-mono whitespace-nowrap ${gameDiff > 0 ? 'text-tennis-green' : gameDiff < 0 ? 'text-red-400' : 'text-slate-400'}`}>
                       {gameDiffText}
                     </td>
                   </tr>
@@ -277,39 +285,40 @@ export const StatsView: React.FC = () => {
 
       {/* Data Sharing */}
       <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
-        <h3 className="font-bold text-white mb-4">Share & Sync</h3>
+        <h3 className="font-bold text-white mb-4">기록 공유</h3>
         <p className="text-xs text-slate-400 mb-4">
-          Since we don't use a server, use these buttons to share match progress with others.
+          지금까지의 기록을 다른 사람에게 보냅니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
         </p>
 
         <div className="grid grid-cols-1 gap-3 mb-4">
           <button onClick={copyShareLink} className="flex items-center justify-center gap-2 bg-tennis-green text-slate-900 py-3 rounded-lg text-sm font-bold shadow-lg shadow-tennis-green/20 hover:scale-[1.02] transition-transform">
-            <LinkIcon size={16} /> Copy Shareable Link
+            <LinkIcon size={16} /> 공유 링크 복사
           </button>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
           <button onClick={copyStatsText} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
-            <FileText size={16} /> Text
+            <FileText size={16} /> 순위 복사
           </button>
           <button onClick={copyExportJson} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
-            <Share2 size={16} /> JSON
+            <Share2 size={16} /> 백업 복사
           </button>
           <button onClick={() => setShowImport(!showImport)} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
-            <Download size={16} /> Import
+            <Download size={16} /> 가져오기
           </button>
         </div>
 
         {showImport && (
           <div className="mt-4 p-3 bg-slate-900 rounded-lg animate-in fade-in slide-in-from-top-2">
             <textarea
-              className="w-full bg-slate-800 text-xs p-2 rounded border border-slate-700 text-slate-300 h-24 mb-2"
-              placeholder="Paste JSON data here..."
+              className="w-full bg-slate-800 text-base placeholder:text-slate-400 p-2 rounded border border-slate-700 text-slate-300 h-24 mb-2"
+              placeholder="복사한 백업 데이터를 붙여 넣으세요"
+              aria-label="백업 데이터"
               value={importText}
               onChange={e => setImportText(e.target.value)}
             />
             <button onClick={handleImport} className="w-full bg-slate-600 text-white py-2 rounded font-bold text-sm hover:bg-slate-500">
-              Load Data
+              데이터 가져오기
             </button>
           </div>
         )}
@@ -321,25 +330,25 @@ export const StatsView: React.FC = () => {
               onClick={() => setShowResetConfirm(true)}
               className="w-full flex items-center justify-center gap-2 bg-red-900/30 text-red-400 py-3 rounded-lg text-sm font-bold border border-red-900/50 hover:bg-red-900/50 transition-all"
             >
-              <Trash2 size={16} /> Reset All Data
+              <Trash2 size={16} /> 모든 데이터 초기화
             </button>
           ) : (
             <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 animate-in fade-in slide-in-from-top-2">
               <p className="text-red-300 text-sm text-center mb-4">
-                ⚠️ This will delete ALL players, matches, and statistics. This action cannot be undone!
+                선수, 경기, 기록을 모두 지웁니다. 되돌릴 수 없습니다.
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setShowResetConfirm(false)}
                   className="flex-1 py-2 bg-slate-700 text-white font-bold rounded-lg hover:bg-slate-600 text-sm"
                 >
-                  Cancel
+                  취소
                 </button>
                 <button
                   onClick={handleResetConfirm}
                   className="flex-1 py-2 bg-red-600 text-white font-bold rounded-lg hover:bg-red-500 text-sm"
                 >
-                  Confirm Reset
+                  초기화
                 </button>
               </div>
             </div>

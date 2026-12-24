@@ -41,12 +41,12 @@ export const LiveFeed: React.FC = () => {
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (inputText.trim()) {
-      let authorName = 'Guest';
+      let authorName = '게스트';
       
       if (isCustomMode) {
-        authorName = customAuthorName.trim() || 'Guest';
+        authorName = customAuthorName.trim() || '게스트';
       } else {
-        authorName = players.find(p => p.id === selectedAuthorId)?.name || 'Guest';
+        authorName = players.find(p => p.id === selectedAuthorId)?.name || '게스트';
       }
 
       postAnnouncement(inputText.trim(), authorName);
@@ -56,15 +56,15 @@ export const LiveFeed: React.FC = () => {
 
   const copyStatusToClipboard = () => {
     const active = activeMatch 
-      ? `Current Match:\n${players.find(p => p.id === activeMatch.teamA.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamA.player2Id)?.name} VS ${players.find(p => p.id === activeMatch.teamB.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamB.player2Id)?.name}`
-      : "No match in progress.";
+      ? `진행 중인 경기:\n${players.find(p => p.id === activeMatch.teamA.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamA.player2Id)?.name} VS ${players.find(p => p.id === activeMatch.teamB.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamB.player2Id)?.name}`
+      : "진행 중인 경기가 없습니다.";
 
-    const lastMsg = feed.length > 0 ? `\n\nLatest: ${feed[feed.length - 1].content}` : "";
+    const lastMsg = feed.length > 0 ? `\n\n최근 소식: ${feed[feed.length - 1].content}` : "";
     
-    const text = `[Tennis Mate Status]\n${active}${lastMsg}`;
+    const text = `[TENNIS MATE 경기 현황]\n${active}${lastMsg}`;
 
     navigator.clipboard.writeText(text);
-    showToast("Status copied! You can paste it into your group chat.", "success");
+    showToast("경기 현황을 복사했습니다. 단체 채팅방에 붙여 넣으세요.", "success");
   };
 
   const getMessageStyle = (type: FeedMessage['type']) => {
@@ -81,10 +81,10 @@ export const LiveFeed: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-140px)] relative">
+    <div className="flex flex-col h-[calc(100dvh-170px-env(safe-area-inset-bottom))] relative">
       <div className="flex-1 overflow-y-auto space-y-3 p-2 pb-4 no-scrollbar">
-        <div className="text-center py-4 text-slate-600 text-sm">
-          Today's Activity Feed
+        <div className="text-center py-4 text-slate-400 text-sm">
+          오늘의 소식
         </div>
         
         {feed.map((msg) => (
@@ -94,12 +94,12 @@ export const LiveFeed: React.FC = () => {
             >
               {msg.type === 'ANNOUNCEMENT' && (
                 <div className="text-xs font-bold text-tennis-green mb-1 flex items-center gap-1">
-                   <MessageSquare size={10} /> {msg.author || 'User'}
+                   <MessageSquare size={10} /> {msg.author || '게스트'}
                 </div>
               )}
               <div className="whitespace-pre-wrap">{msg.content}</div>
-              <div className="text-[10px] opacity-60 text-right mt-1 font-mono">
-                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              <div className="text-xs text-right mt-1 font-mono">
+                {new Date(msg.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
           </div>
@@ -111,8 +111,9 @@ export const LiveFeed: React.FC = () => {
       <div className="absolute top-2 right-2 z-10">
         <button 
           onClick={copyStatusToClipboard}
-          className="bg-slate-800/80 backdrop-blur text-tennis-green p-2 rounded-full shadow-lg border border-slate-700 hover:bg-slate-700"
-          title="Copy Status for Group Chat"
+          className="bg-slate-800/80 backdrop-blur text-tennis-green p-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-700"
+          title="경기 현황 복사"
+          aria-label="경기 현황 복사"
         >
           <Share2 size={20} />
         </button>
@@ -124,26 +125,28 @@ export const LiveFeed: React.FC = () => {
         {/* Author Selection */}
         <div className="flex flex-wrap items-center gap-2">
           <User size={14} className="text-slate-400" />
-          <span className="text-xs text-slate-400">Talking as:</span>
+          <span className="text-xs text-slate-400">작성자</span>
           
           <select 
             value={isCustomMode ? 'custom' : selectedAuthorId}
             onChange={handleAuthorChange}
-            className="bg-slate-800 text-white text-xs border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
+            aria-label="작성자"
+            className="min-w-0 max-w-[60%] bg-slate-800 text-white text-base border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
           >
             {players.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
-            <option value="custom">✎ Direct Input / Guest</option>
+            <option value="custom">✎ 직접 입력</option>
           </select>
 
           {isCustomMode && (
             <input 
               type="text"
-              placeholder="Your Name"
+              placeholder="이름"
+              aria-label="작성자 이름"
               value={customAuthorName}
               onChange={(e) => setCustomAuthorName(e.target.value)}
-              className="flex-1 min-w-[100px] bg-slate-800 text-white text-xs border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
+              className="flex-1 min-w-[100px] bg-slate-800 text-white text-base placeholder:text-slate-400 border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
               autoFocus
             />
           )}
@@ -154,12 +157,14 @@ export const LiveFeed: React.FC = () => {
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="Type an announcement..."
-            className="flex-1 bg-slate-800 text-white pl-4 pr-10 py-3 rounded-full border border-slate-700 focus:outline-none focus:border-tennis-green placeholder:text-slate-500"
+            placeholder="소식을 입력하세요"
+            aria-label="소식"
+            className="flex-1 bg-slate-800 text-white min-w-0 pl-4 pr-12 py-3 rounded-full border border-slate-700 focus:outline-none focus:border-tennis-green placeholder:text-slate-400"
           />
           <button 
             type="submit" 
-            className="absolute right-2 top-1.5 p-1.5 bg-tennis-green text-slate-900 rounded-full hover:scale-105 transition-transform"
+            aria-label="소식 올리기"
+            className="absolute right-1 inset-y-1 w-10 flex items-center justify-center bg-tennis-green text-slate-900 rounded-full hover:scale-105 transition-transform"
             disabled={!inputText.trim()}
           >
             <Send size={18} />

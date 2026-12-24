@@ -21,7 +21,7 @@ const CLOUD_SESSION_READY_KEY = 'tennis-mate-cloud-session-ready';
 const SHEETS_SESSION_READY_KEY = 'tennis-mate-sheets-session-ready';
 
 const MainLayout = () => {
-  const { mode, players, matches, exitMode } = useApp();
+  const { mode, players, matches, exitMode, sessionActive, unsavedCount } = useApp();
   const [activeTab, setActiveTab] = useState<Tab>(Tab.PLAYERS);
   const [guestSessionReady, setGuestSessionReady] = useState<boolean>(() => {
     return localStorage.getItem(GUEST_SESSION_READY_KEY) === 'true';
@@ -36,8 +36,9 @@ const MainLayout = () => {
   const [adminFromSessionManager, setAdminFromSessionManager] = useState(false);
 
   // Show Session Manager modals based on mode and session ready state
-  const showCloudSessionManager = mode === 'CLOUD' && !cloudSessionReady;
-  const showGoogleSheetsSessionManager = mode === 'GOOGLE_SHEETS' && !sheetsSessionReady;
+  const isAdminWithoutSession = adminFromSessionManager && activeTab === Tab.ADMIN;
+  const showCloudSessionManager = mode === 'CLOUD' && !(cloudSessionReady && sessionActive) && !isAdminWithoutSession;
+  const showGoogleSheetsSessionManager = mode === 'GOOGLE_SHEETS' && !(sheetsSessionReady && sessionActive);
   const showGuestSessionManager = mode === 'LOCAL' && !guestSessionReady;
 
   // Check if there's existing data in Guest mode
@@ -49,17 +50,17 @@ const MainLayout = () => {
   // Add beforeunload warning for unsaved data
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // Only warn if there are unfinished matches in Google Sheets or Cloud mode
-      if ((mode === 'GOOGLE_SHEETS' || mode === 'CLOUD') && hasUnfinishedMatches) {
+      // Only warn if there are unfinished or unsaved matches in Google Sheets or Cloud mode
+      if ((mode === 'GOOGLE_SHEETS' || mode === 'CLOUD') && (hasUnfinishedMatches || unsavedCount > 0)) {
         e.preventDefault();
-        e.returnValue = '저장되지 않은 매치 데이터가 있습니다. 페이지를 떠나시겠습니까?';
+        e.returnValue = '저장되지 않은 경기 기록이 있습니다. 페이지를 떠나시겠습니까?';
         return e.returnValue;
       }
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [mode, hasUnfinishedMatches]);
+  }, [mode, hasUnfinishedMatches, unsavedCount]);
 
   if (!mode) {
     return <ModeSelection />;
@@ -95,6 +96,8 @@ const MainLayout = () => {
   };
 
   const handleSwitchMode = () => {
+    if (unsavedCount > 0 && !window.confirm(`아직 저장하지 않은 경기가 ${unsavedCount}건 있습니다. 이 폰에는 남아 있지만 아직 공유되지 않았습니다. 모드를 바꿀까요?`)) return;
+
     // Clear all session ready flags when switching modes
     localStorage.removeItem(GUEST_SESSION_READY_KEY);
     localStorage.removeItem(CLOUD_SESSION_READY_KEY);
@@ -111,14 +114,14 @@ const MainLayout = () => {
         {mode === 'CLOUD' && (
           <button
             onClick={() => setActiveTab(Tab.ADMIN)}
-            className={`absolute left-4 flex items-center gap-1 text-[10px] uppercase font-bold px-2 py-1 rounded border transition-colors ${
+            className={`absolute left-3 min-h-[40px] flex items-center gap-1 text-xs font-bold px-2 rounded border transition-colors ${
               activeTab === Tab.ADMIN
                 ? 'text-tennis-green border-tennis-green'
-                : 'text-slate-500 border-slate-700 hover:text-white hover:border-slate-500'
+                : 'text-slate-400 border-slate-700 hover:text-white hover:border-slate-500'
             }`}
-            title="Admin"
+            title="관리자"
           >
-            <Shield size={12} /> Admin
+            <Shield size={14} /> 관리
           </button>
         )}
         <h1 className="text-xl font-black italic tracking-tighter text-tennis-green flex items-center gap-2">
@@ -128,9 +131,10 @@ const MainLayout = () => {
         {mode && (
           <button
             onClick={handleSwitchMode}
-            className="absolute right-4 text-[10px] uppercase font-bold text-slate-500 hover:text-white border border-slate-700 rounded px-2 py-1"
+            aria-label="저장 방식 바꾸기"
+            className="absolute right-3 min-h-[40px] text-xs font-bold text-slate-400 hover:text-white border border-slate-700 rounded px-2"
           >
-            {mode === 'LOCAL' ? 'Guest' : mode === 'GOOGLE_SHEETS' ? 'Sheets' : 'Cloud'} Mode
+            {mode === 'LOCAL' ? '이 폰' : mode === 'GOOGLE_SHEETS' ? '내 시트' : '모임'} 모드
           </button>
         )}
       </header>
