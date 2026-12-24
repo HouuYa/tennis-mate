@@ -121,15 +121,15 @@ export const AdminETLPage: React.FC = () => {
 
   const stepIcon = (s: ETLStep) => {
     if (s === step && step !== 'idle' && step !== 'done' && step !== 'error') {
-      return <Loader size={16} className="animate-spin text-indigo-400" />;
+      return <Loader size={16} className="animate-spin text-court" />;
     }
     return null;
   };
 
   return (
     <div className="max-w-3xl mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-bold text-indigo-300">Tennis Rules ETL</h1>
-      <p className="text-sm text-slate-400">
+      <h1 className="text-2xl font-bold text-court">Tennis Rules ETL</h1>
+      <p className="text-sm text-ink-mute">
         Upload a tennis rules PDF to extract, chunk, and store in the RAG database.
       </p>
 
@@ -139,8 +139,8 @@ export const AdminETLPage: React.FC = () => {
           onClick={() => setLanguage('en')}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
             language === 'en'
-              ? 'bg-indigo-600 text-white'
-              : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+              ? 'bg-court text-white'
+              : 'bg-surface text-ink-mute hover:bg-sunken'
           }`}
         >
           English
@@ -149,8 +149,8 @@ export const AdminETLPage: React.FC = () => {
           onClick={() => setLanguage('ko')}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
             language === 'ko'
-              ? 'bg-indigo-600 text-white'
-              : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+              ? 'bg-court text-white'
+              : 'bg-surface text-ink-mute hover:bg-sunken'
           }`}
         >
           Korean
@@ -158,10 +158,10 @@ export const AdminETLPage: React.FC = () => {
       </div>
 
       {/* Step 1: File Upload */}
-      <div className="bg-slate-800 border border-slate-700 rounded-xl p-6">
+      <div className="bg-surface border border-line rounded-xl p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Upload size={18} className="text-indigo-400" />
-          <h2 className="font-semibold text-slate-200">Step 1: Select PDF</h2>
+          <Upload size={18} className="text-court" />
+          <h2 className="font-semibold text-ink">Step 1: Select PDF</h2>
           {stepIcon('extracting')}
         </div>
         <label className="block">
@@ -170,24 +170,24 @@ export const AdminETLPage: React.FC = () => {
             accept=".pdf"
             onChange={handleFileSelect}
             disabled={step === 'extracting' || step === 'chunking' || step === 'uploading'}
-            className="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 file:cursor-pointer disabled:opacity-50"
+            className="block w-full text-sm text-ink-mute file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-court file:text-ink hover:file:bg-court/90 file:cursor-pointer disabled:opacity-50"
           />
         </label>
         {fileName && (
-          <p className="text-xs text-slate-500 mt-2">Selected: {fileName}</p>
+          <p className="text-xs text-ink-mute mt-2">Selected: {fileName}</p>
         )}
       </div>
 
       {/* Step 2: Extracted Text Preview */}
       {extractedText && (
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6">
+        <div className="bg-surface border border-line rounded-xl p-6">
           <div className="flex items-center gap-2 mb-4">
-            <FileText size={18} className="text-indigo-400" />
-            <h2 className="font-semibold text-slate-200">
+            <FileText size={18} className="text-court" />
+            <h2 className="font-semibold text-ink">
               Step 2: Extracted Text ({extractedText.length.toLocaleString()} chars)
             </h2>
           </div>
-          <pre className="text-xs text-slate-400 max-h-48 overflow-y-auto bg-slate-900 rounded p-3 whitespace-pre-wrap">
+          <pre className="text-xs text-ink-mute max-h-48 overflow-y-auto bg-surface rounded p-3 whitespace-pre-wrap">
             {extractedText.slice(0, 2000)}
             {extractedText.length > 2000 && '\n\n... (truncated)'}
           </pre>
@@ -196,27 +196,27 @@ export const AdminETLPage: React.FC = () => {
 
       {/* Step 3: Chunks Preview */}
       {chunks.length > 0 && (
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6">
+        <div className="bg-surface border border-line rounded-xl p-6">
           <div className="flex items-center gap-2 mb-4">
-            <Layers size={18} className="text-indigo-400" />
-            <h2 className="font-semibold text-slate-200">
+            <Layers size={18} className="text-court" />
+            <h2 className="font-semibold text-ink">
               Step 3: Chunks ({chunks.length} total)
             </h2>
           </div>
           <div className="max-h-64 overflow-y-auto space-y-1">
             {chunks.map((c, i) => (
-              <div key={i} className="flex items-center text-xs gap-2 py-1 border-b border-slate-700/50">
-                <span className="text-slate-500 w-8 text-right">{i + 1}.</span>
+              <div key={i} className="flex items-center text-xs gap-2 py-1 border-b border-line">
+                <span className="text-ink-mute w-8 text-right">{i + 1}.</span>
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                  c.section_type === 'rule' ? 'bg-indigo-900/50 text-indigo-300' :
-                  c.section_type === 'appendix' ? 'bg-emerald-900/50 text-emerald-300' :
-                  c.section_type === 'sub-section' ? 'bg-amber-900/50 text-amber-300' :
-                  'bg-slate-700 text-slate-400'
+                  c.section_type === 'rule' ? 'bg-court-tint text-court' :
+                  c.section_type === 'appendix' ? 'bg-court-tint text-court' :
+                  c.section_type === 'sub-section' ? 'bg-warn-tint text-warn' :
+                  'bg-sunken text-ink-mute'
                 }`}>
                   {c.section_type}
                 </span>
-                <span className="text-slate-300 flex-1 truncate">{c.rule_id}</span>
-                <span className="text-slate-500">{c.original_len.toLocaleString()} chars</span>
+                <span className="text-ink-soft flex-1 truncate">{c.rule_id}</span>
+                <span className="text-ink-mute">{c.original_len.toLocaleString()} chars</span>
               </div>
             ))}
           </div>
@@ -225,7 +225,7 @@ export const AdminETLPage: React.FC = () => {
           <button
             onClick={handleUpload}
             disabled={step === 'uploading'}
-            className="mt-4 w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="mt-4 w-full bg-court hover:bg-court/90 text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {step === 'uploading' ? (
               <>
@@ -244,26 +244,26 @@ export const AdminETLPage: React.FC = () => {
 
       {/* Result */}
       {step === 'done' && uploadResult && (
-        <div className="bg-emerald-900/20 border border-emerald-700/50 rounded-xl p-6">
+        <div className="bg-court-tint border border-court/30 rounded-xl p-6">
           <div className="flex items-center gap-2 mb-2">
-            <CheckCircle size={18} className="text-emerald-400" />
-            <h2 className="font-semibold text-emerald-300">Upload Complete</h2>
+            <CheckCircle size={18} className="text-court" />
+            <h2 className="font-semibold text-court">Upload Complete</h2>
           </div>
-          <p className="text-sm text-slate-300">
-            Inserted: <strong className="text-emerald-300">{uploadResult.inserted}</strong> |
-            Errors: <strong className={uploadResult.errors > 0 ? 'text-red-400' : 'text-slate-500'}>{uploadResult.errors}</strong>
+          <p className="text-sm text-ink-soft">
+            Inserted: <strong className="text-court">{uploadResult.inserted}</strong> |
+            Errors: <strong className={uploadResult.errors > 0 ? 'text-danger' : 'text-ink-mute'}>{uploadResult.errors}</strong>
           </p>
         </div>
       )}
 
       {/* Error */}
       {step === 'error' && errorMsg && (
-        <div className="bg-red-900/20 border border-red-700/50 rounded-xl p-6">
+        <div className="bg-danger-tint border border-danger/30 rounded-xl p-6">
           <div className="flex items-center gap-2 mb-2">
-            <AlertCircle size={18} className="text-red-400" />
-            <h2 className="font-semibold text-red-300">Error</h2>
+            <AlertCircle size={18} className="text-danger" />
+            <h2 className="font-semibold text-danger">Error</h2>
           </div>
-          <p className="text-sm text-red-300 whitespace-pre-wrap">{errorMsg}</p>
+          <p className="text-sm text-danger whitespace-pre-wrap">{errorMsg}</p>
         </div>
       )}
     </div>

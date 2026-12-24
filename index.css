@@ -4,13 +4,19 @@
 
 @layer base {
   body {
-    @apply bg-gray-900 text-gray-100;
+    @apply bg-paper text-ink font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
     /* Korean: break lines between words, not inside them */
     word-break: keep-all;
     overflow-wrap: break-word;
     /* Room to scroll past the bottom nav, which grows by the same inset */
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  h1, h2 {
+    @apply font-display font-semibold tracking-tight;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-court;
   }
 }
 

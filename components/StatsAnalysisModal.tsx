@@ -29,7 +29,7 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
       const analysis = await generateAIAnalysis(players, matches);
       setStatsAnalysis(analysis);
     } catch (error: unknown) {
-      showToast('Failed to generate analysis', 'error');
+      showToast('분석하지 못했습니다. API 키와 인터넷 연결을 확인해 주세요.', 'error');
       console.error('Analysis error:', error instanceof Error ? error.message : error);
     } finally {
       setLoading(false);
@@ -37,17 +37,18 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 !mt-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in">
-      <div onClick={(e) => e.stopPropagation()} className="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4">
+    <div onClick={onClose} className="fixed inset-0 !mt-0 bg-ink/40 flex items-center justify-center z-50 p-4 animate-in fade-in">
+      <div onClick={(e) => e.stopPropagation()} className="bg-surface border border-line rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4">
         {/* Header */}
-        <div className="p-6 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
-          <h2 className="text-xl font-bold text-indigo-300 flex items-center gap-2">
-            <BarChart3 size={24} className="text-indigo-400" />
-            AI Stats Analysis
+        <div className="p-6 border-b border-line flex items-center justify-between flex-shrink-0">
+          <h2 className="text-xl flex items-center gap-2">
+            <BarChart3 size={24} className="text-court" />
+            AI 기록 분석
           </h2>
           <button
             onClick={onClose}
-            className="text-slate-500 hover:text-white transition-colors"
+            aria-label="닫기"
+            className="w-11 h-11 -mr-3 flex items-center justify-center text-ink-mute hover:text-ink transition-colors"
           >
             <X size={24} />
           </button>
@@ -59,30 +60,30 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
             <button
               onClick={handleAnalyzeStats}
               disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full bg-court hover:bg-court/90 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <Loader size={20} className="animate-spin" />
-                  Analyzing...
+                  분석하는 중...
                 </>
               ) : (
                 <>
                   <BarChart3 size={20} />
-                  Analyze Stats
+                  분석 시작
                 </>
               )}
             </button>
 
             {statsAnalysis ? (
-              <div className="text-sm text-indigo-100 leading-relaxed whitespace-pre-wrap bg-indigo-950/50 p-6 rounded-lg border border-indigo-500/20">
+              <div className="leading-relaxed whitespace-pre-wrap">
                 {statsAnalysis}
               </div>
             ) : (
               <div className="text-center py-12">
-                <BarChart3 size={48} className="mx-auto mb-4 text-indigo-400 opacity-50" />
-                <p className="text-sm text-slate-400">
-                  Click "Analyze Stats" to get AI insights on MVPs, team chemistry, and performance trends.
+                <BarChart3 size={48} className="mx-auto mb-4 text-court opacity-50" />
+                <p className="text-sm text-ink-mute">
+                  오늘의 MVP, 잘 맞는 짝, 경기 흐름을 AI가 정리합니다.
                 </p>
               </div>
             )}

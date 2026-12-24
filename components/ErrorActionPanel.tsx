@@ -30,38 +30,38 @@ export function ErrorActionPanel({
     switch (errorType) {
       case 'quota':
         return {
-          icon: <AlertTriangle className="w-5 h-5 text-amber-400" />,
-          title: 'API Quota Exceeded',
-          description: 'Your Gemini API key has reached its usage limit.',
-          bgColor: 'bg-amber-500/10',
-          borderColor: 'border-amber-500/30',
+          icon: <AlertTriangle className="w-5 h-5 text-warn" />,
+          title: '사용 한도를 넘었습니다',
+          description: '다른 모델로 바꾸거나 다른 API 키를 넣으세요.',
+          bgColor: 'bg-warn-tint',
+          borderColor: 'border-warn/30',
           showActions: true
         };
       case 'invalid_key':
         return {
-          icon: <AlertTriangle className="w-5 h-5 text-red-400" />,
-          title: 'Invalid API Key',
-          description: 'The API key is not valid or has been revoked.',
-          bgColor: 'bg-red-500/10',
-          borderColor: 'border-red-500/30',
+          icon: <AlertTriangle className="w-5 h-5 text-danger" />,
+          title: 'API 키가 맞지 않습니다',
+          description: '키를 다시 확인하거나 새 키를 넣으세요.',
+          bgColor: 'bg-danger-tint',
+          borderColor: 'border-danger/30',
           showActions: true
         };
       case 'network':
         return {
-          icon: <AlertTriangle className="w-5 h-5 text-orange-400" />,
-          title: 'Network Error',
-          description: 'Unable to connect to the API. Please check your connection.',
-          bgColor: 'bg-orange-500/10',
-          borderColor: 'border-orange-500/30',
+          icon: <AlertTriangle className="w-5 h-5 text-warn" />,
+          title: '연결하지 못했습니다',
+          description: '인터넷 연결을 확인하고 다시 물어보세요.',
+          bgColor: 'bg-warn-tint',
+          borderColor: 'border-warn/30',
           showActions: false
         };
       default:
         return {
-          icon: <AlertTriangle className="w-5 h-5 text-slate-400" />,
-          title: 'Error',
-          description: errorMessage || 'An unexpected error occurred.',
-          bgColor: 'bg-slate-500/10',
-          borderColor: 'border-slate-500/30',
+          icon: <AlertTriangle className="w-5 h-5 text-ink-mute" />,
+          title: '답변을 받지 못했습니다',
+          description: errorMessage || '잠시 뒤 다시 물어보세요.',
+          bgColor: 'bg-sunken',
+          borderColor: 'border-line-strong',
           showActions: false
         };
     }
@@ -91,29 +91,28 @@ export function ErrorActionPanel({
       <div className="flex items-start gap-3">
         {config.icon}
         <div className="flex-1">
-          <h3 className="font-semibold text-white">{config.title}</h3>
-          <p className="text-sm text-slate-400 mt-1">{config.description}</p>
+          <h3 className="font-semibold text-ink">{config.title}</h3>
+          <p className="text-sm text-ink-soft mt-1">{config.description}</p>
         </div>
       </div>
 
       {/* Action Buttons */}
       {config.showActions && !showModelSwitcher && !showApiKeySettings && (
         <div className="space-y-2">
-          <p className="text-xs text-slate-500 font-medium">Quick Actions:</p>
           <div className="flex gap-2">
             <button
               onClick={() => setShowModelSwitcher(true)}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm font-medium"
+              className="flex-1 flex items-center justify-center gap-2 px-2 h-11 bg-court hover:bg-court-deep text-white rounded-lg transition-colors text-sm font-medium"
             >
               <RefreshCw className="w-4 h-4" />
-              Switch Model
+              모델 바꾸기
             </button>
             <button
               onClick={() => setShowApiKeySettings(true)}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors text-sm font-medium"
+              className="flex-1 flex items-center justify-center gap-2 px-2 h-11 bg-surface border border-line-strong text-ink hover:border-court rounded-lg transition-colors text-sm font-medium"
             >
               <Edit3 className="w-4 h-4" />
-              Change API Key
+              키 바꾸기
             </button>
           </div>
         </div>
@@ -123,12 +122,12 @@ export function ErrorActionPanel({
       {showModelSwitcher && (
         <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500 font-medium">Select a different model:</p>
+            <p className="text-xs text-ink-mute font-medium">다른 모델을 고르세요</p>
             <button
               onClick={() => setShowModelSwitcher(false)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="h-11 px-2 text-sm text-ink-mute hover:text-ink"
             >
-              Cancel
+              취소
             </button>
           </div>
           <ModelSwitcher
@@ -144,12 +143,12 @@ export function ErrorActionPanel({
       {showApiKeySettings && (
         <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500 font-medium">Enter a new API key:</p>
+            <p className="text-xs text-ink-mute font-medium">새 API 키를 넣으세요</p>
             <button
               onClick={() => setShowApiKeySettings(false)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="h-11 px-2 text-sm text-ink-mute hover:text-ink"
             >
-              Cancel
+              취소
             </button>
           </div>
           <GeminiApiKeySettings
@@ -162,14 +161,14 @@ export function ErrorActionPanel({
 
       {/* Help Link */}
       {errorType === 'quota' && !showModelSwitcher && !showApiKeySettings && (
-        <div className="pt-2 border-t border-slate-700/50">
+        <div className="pt-2 border-t border-line">
           <a
             href="https://aistudio.google.com/app/apikey"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-blue-400 hover:text-blue-300 underline"
+            className="inline-block py-2 text-sm text-court underline"
           >
-            Get a new API key from Google AI Studio →
+            Google AI Studio에서 새 키 만들기
           </a>
         </div>
       )}

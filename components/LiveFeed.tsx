@@ -70,35 +70,33 @@ export const LiveFeed: React.FC = () => {
   const getMessageStyle = (type: FeedMessage['type']) => {
     switch (type) {
       case 'MATCH_START':
-        return 'bg-tennis-green/20 border-tennis-green text-green-100';
+        return 'bg-court-tint border-court/30 text-ink';
       case 'MATCH_END':
-        return 'bg-blue-900/40 border-blue-500 text-blue-100';
+        return 'bg-sunken border-line text-ink';
       case 'ANNOUNCEMENT':
-        return 'bg-slate-700 border-slate-600 text-white';
+        return 'bg-surface border-line text-ink';
       default:
-        return 'bg-slate-800 border-slate-700 text-slate-400 text-xs italic text-center';
+        return 'border-transparent text-ink-mute text-sm text-center';
     }
   };
 
   return (
     <div className="flex flex-col h-[calc(100dvh-170px-env(safe-area-inset-bottom))] relative">
-      <div className="flex-1 overflow-y-auto space-y-3 p-2 pb-4 no-scrollbar">
-        <div className="text-center py-4 text-slate-400 text-sm">
-          오늘의 소식
-        </div>
+      <div className="flex-1 overflow-y-auto space-y-3 pb-4 no-scrollbar">
+        <h2 className="text-2xl pb-2">오늘의 소식</h2>
         
         {feed.map((msg) => (
           <div key={msg.id} className={`flex flex-col ${msg.type === 'SYSTEM' ? 'items-center' : 'items-start'}`}>
             <div 
-              className={`max-w-[85%] rounded-xl px-4 py-3 border ${getMessageStyle(msg.type)} shadow-sm backdrop-blur-sm`}
+              className={`max-w-[85%] rounded-xl px-4 py-3 border ${getMessageStyle(msg.type)} `}
             >
               {msg.type === 'ANNOUNCEMENT' && (
-                <div className="text-xs font-bold text-tennis-green mb-1 flex items-center gap-1">
+                <div className="text-xs font-bold text-court mb-1 flex items-center gap-1">
                    <MessageSquare size={10} /> {msg.author || '게스트'}
                 </div>
               )}
               <div className="whitespace-pre-wrap">{msg.content}</div>
-              <div className="text-xs text-right mt-1 font-mono">
+              <div className="text-xs text-right mt-1 text-ink-mute">
                 {new Date(msg.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
@@ -108,10 +106,10 @@ export const LiveFeed: React.FC = () => {
       </div>
 
       {/* Floating Action for Sharing */}
-      <div className="absolute top-2 right-2 z-10">
+      <div className="absolute top-0 right-0 z-10">
         <button 
           onClick={copyStatusToClipboard}
-          className="bg-slate-800/80 backdrop-blur text-tennis-green p-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-700"
+          className="bg-surface text-court p-3 rounded-full border border-line hover:bg-sunken"
           title="경기 현황 복사"
           aria-label="경기 현황 복사"
         >
@@ -120,18 +118,18 @@ export const LiveFeed: React.FC = () => {
       </div>
 
       {/* Input Area */}
-      <div className="p-3 bg-slate-900 border-t border-slate-800 space-y-2">
+      <div className="pt-3 border-t border-line space-y-2">
         
         {/* Author Selection */}
         <div className="flex flex-wrap items-center gap-2">
-          <User size={14} className="text-slate-400" />
-          <span className="text-xs text-slate-400">작성자</span>
+          <User size={14} className="text-ink-mute" />
+          <span className="text-xs text-ink-mute">작성자</span>
           
           <select 
             value={isCustomMode ? 'custom' : selectedAuthorId}
             onChange={handleAuthorChange}
             aria-label="작성자"
-            className="min-w-0 max-w-[60%] bg-slate-800 text-white text-base border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
+            className="min-w-0 max-w-[60%] h-11 bg-surface text-ink text-base border border-line rounded-lg px-2 outline-none focus:border-court"
           >
             {players.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
@@ -146,7 +144,7 @@ export const LiveFeed: React.FC = () => {
               aria-label="작성자 이름"
               value={customAuthorName}
               onChange={(e) => setCustomAuthorName(e.target.value)}
-              className="flex-1 min-w-[100px] bg-slate-800 text-white text-base placeholder:text-slate-400 border border-slate-700 rounded px-2 py-1 outline-none focus:border-tennis-green"
+              className="flex-1 min-w-[100px] bg-surface text-ink text-base placeholder:text-ink-mute border border-line rounded-lg px-2 h-11 outline-none focus:border-court"
               autoFocus
             />
           )}
@@ -159,12 +157,12 @@ export const LiveFeed: React.FC = () => {
             onChange={(e) => setInputText(e.target.value)}
             placeholder="소식을 입력하세요"
             aria-label="소식"
-            className="flex-1 bg-slate-800 text-white min-w-0 pl-4 pr-12 py-3 rounded-full border border-slate-700 focus:outline-none focus:border-tennis-green placeholder:text-slate-400"
+            className="flex-1 bg-surface text-ink min-w-0 pl-4 pr-12 py-3 rounded-full border border-line focus:outline-none focus:border-court placeholder:text-ink-mute"
           />
           <button 
             type="submit" 
             aria-label="소식 올리기"
-            className="absolute right-1 inset-y-1 w-10 flex items-center justify-center bg-tennis-green text-slate-900 rounded-full hover:scale-105 transition-transform"
+            className="absolute right-[3px] inset-y-[3px] w-11 flex items-center justify-center bg-court text-white rounded-full transition-transform"
             disabled={!inputText.trim()}
           >
             <Send size={18} />

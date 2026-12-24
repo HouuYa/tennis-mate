@@ -7,42 +7,32 @@ interface Props {
   setTab: (t: Tab) => void;
 }
 
-export const BottomNav: React.FC<Props> = ({ activeTab, setTab }) => {
-  return (
-    <div className="fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 p-2 safe-area-pb z-50">
-      <div className="flex justify-around items-center max-w-md mx-auto">
-        <button
-          onClick={() => setTab(Tab.PLAYERS)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.PLAYERS ? 'text-tennis-green' : 'text-slate-400'}`}
-        >
-          <Users size={24} />
-          <span className="text-xs font-bold mt-1">선수</span>
-        </button>
-        
-        <button
-          onClick={() => setTab(Tab.MATCHES)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.MATCHES ? 'text-tennis-green' : 'text-slate-400'}`}
-        >
-          <Activity size={24} />
-          <span className="text-xs font-bold mt-1">경기</span>
-        </button>
+const TABS = [
+  { tab: Tab.PLAYERS, label: '선수', Icon: Users },
+  { tab: Tab.MATCHES, label: '경기', Icon: Activity },
+  { tab: Tab.FEED, label: '소식', Icon: MessageCircle },
+  { tab: Tab.STATS, label: '기록', Icon: BarChart2 },
+];
 
-        <button
-          onClick={() => setTab(Tab.FEED)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.FEED ? 'text-tennis-green' : 'text-slate-400'}`}
-        >
-          <MessageCircle size={24} />
-          <span className="text-xs font-bold mt-1">소식</span>
-        </button>
-
-        <button
-          onClick={() => setTab(Tab.STATS)}
-          className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === Tab.STATS ? 'text-tennis-green' : 'text-slate-400'}`}
-        >
-          <BarChart2 size={24} />
-          <span className="text-xs font-bold mt-1">기록</span>
-        </button>
-      </div>
+export const BottomNav: React.FC<Props> = ({ activeTab, setTab }) => (
+  <nav className="fixed bottom-0 left-0 right-0 bg-surface border-t border-line px-2 pt-1.5 safe-area-pb z-40">
+    <div className="grid grid-cols-4 max-w-md mx-auto">
+      {TABS.map(({ tab, label, Icon }) => {
+        const active = activeTab === tab;
+        return (
+          <button
+            key={tab}
+            onClick={() => setTab(tab)}
+            aria-current={active ? 'page' : undefined}
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-lg text-xs transition-colors ${active ? 'text-court font-bold' : 'text-ink-mute font-medium hover:text-ink'}`}
+          >
+            <span className={`flex items-center justify-center w-14 h-8 rounded-full transition-colors ${active ? 'bg-court-tint' : ''}`}>
+              <Icon size={21} strokeWidth={active ? 2.4 : 1.9} />
+            </span>
+            {label}
+          </button>
+        );
+      })}
     </div>
-  );
-};
+  </nav>
+);

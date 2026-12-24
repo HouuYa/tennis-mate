@@ -107,7 +107,7 @@ export function useTennisChat(): UseTennisChatReturn {
 
   const clearChat = () => {
     setChatMessages([]);
-    showToast('Chat history cleared', 'success');
+    showToast('대화를 지웠습니다', 'success');
   };
 
   return {

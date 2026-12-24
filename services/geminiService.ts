@@ -26,10 +26,10 @@ const KNOWN_DEPRECATION_DATES: Record<string, string> = {
 
 // Static fallback list (used when API key is not yet available or fetch fails)
 export const FALLBACK_GEMINI_MODELS: DynamicGeminiModel[] = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: 'Recommended — fast & capable', recommended: true },
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', description: 'Cost-efficient, high-throughput' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: 'Most capable, complex reasoning' },
-  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: 'Legacy (retiring Mar 2026)', deprecated: true, deprecationDate: '2026-03-01' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: '빠르고 정확함', recommended: true },
+  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', description: '가장 가볍고 빠름' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: '느리지만 깊이 있는 답변' },
+  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: '지원 종료', deprecated: true, deprecationDate: '2026-03-01' },
 ];
 
 // Backward-compatible alias
@@ -139,7 +139,7 @@ export const clearApiKey = (): void => {
 // Test if API key is valid
 export const testApiKey = async (apiKey: string): Promise<{ valid: boolean; error?: string }> => {
   if (!apiKey || apiKey.trim().length === 0) {
-    return { valid: false, error: "API key is empty" };
+    return { valid: false, error: "API 키를 입력하세요." };
   }
 
   try {
@@ -154,7 +154,7 @@ export const testApiKey = async (apiKey: string): Promise<{ valid: boolean; erro
     if (response.text) {
       return { valid: true };
     } else {
-      return { valid: false, error: "No response from API" };
+      return { valid: false, error: "응답이 비어 있습니다. 다시 시도해 주세요." };
     }
   } catch (error: unknown) {
     console.error('API key test error:', error);
@@ -163,7 +163,7 @@ export const testApiKey = async (apiKey: string): Promise<{ valid: boolean; erro
     if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.QUOTA_EXCEEDED)) {
       return {
         valid: false,
-        error: "⚠️ API quota exceeded. Please create a new API key at https://aistudio.google.com/app/apikey"
+        error: "이 키의 사용 한도를 넘었습니다. 다른 키를 넣어 주세요."
       };
     }
 
@@ -171,15 +171,14 @@ export const testApiKey = async (apiKey: string): Promise<{ valid: boolean; erro
     if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.INVALID_KEY)) {
       return {
         valid: false,
-        error: "❌ Invalid API key. Please check your Gemini API key."
+        error: "키가 맞지 않습니다. 복사한 키를 다시 확인해 주세요."
       };
     }
 
     // Provide detailed error message
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
     return {
       valid: false,
-      error: `API key test failed: ${errorMessage}`
+      error: "키를 확인하지 못했습니다. 키와 인터넷 연결을 확인하고 다시 시도해 주세요."
     };
   }
 };

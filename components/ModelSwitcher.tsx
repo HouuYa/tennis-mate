@@ -48,7 +48,8 @@ export function ModelSwitcher({
         <select
           value={currentModel}
           onChange={(e) => onModelChange(e.target.value as GeminiModelId)}
-          className="appearance-none bg-slate-800/50 border border-slate-700 rounded-lg pl-3 pr-8 py-1.5 text-xs text-slate-300 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/50 cursor-pointer transition-colors"
+          aria-label="AI 모델"
+          className="appearance-none bg-surface border border-line rounded-lg pl-3 pr-8 h-11 max-w-[9.5rem] text-sm text-ink-soft hover:bg-surface focus:outline-none focus:ring-2 focus:ring-court cursor-pointer transition-colors"
         >
           {modelList.map((model) => (
             <option key={model.id} value={model.id} disabled={model.deprecated}>
@@ -58,7 +59,7 @@ export function ModelSwitcher({
             </option>
           ))}
         </select>
-        <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
+        <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-ink-mute pointer-events-none" />
       </div>
     );
   }
@@ -80,39 +81,39 @@ export function ModelSwitcher({
               className={`
                 w-full flex items-center gap-3 p-3 rounded-lg border transition-all
                 ${isSelected
-                  ? 'bg-blue-600/20 border-blue-500/50 text-white'
+                  ? 'bg-court-tint border-court text-ink'
                   : isDeprecated
-                    ? 'bg-slate-800/30 border-slate-700/30 text-slate-600 cursor-not-allowed'
-                    : 'bg-slate-800/50 border-slate-700/50 text-slate-300 hover:bg-slate-800 hover:border-slate-600'
+                    ? 'bg-surface border-line text-ink-mute cursor-not-allowed'
+                    : 'bg-surface border-line text-ink-soft hover:bg-surface hover:border-line-strong'
                 }
               `}
             >
-              <div className={isSelected ? 'text-blue-400' : isDeprecated ? 'text-slate-600' : 'text-slate-500'}>
+              <div className={isSelected ? 'text-court' : isDeprecated ? 'text-ink-mute' : 'text-ink-mute'}>
                 {getModelIcon(model.id)}
               </div>
               <div className="flex-1 text-left">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium">{model.name}</span>
                   {model.recommended && !isDeprecated && (
-                    <span className="text-xs px-1.5 py-0.5 bg-emerald-500/20 text-emerald-400 rounded">
-                      Recommended
+                    <span className="text-xs px-1.5 py-0.5 bg-court-tint text-court rounded">
+                      추천
                     </span>
                   )}
                   {nearEOL && model.deprecationDate && (
-                    <span className="text-xs px-1.5 py-0.5 bg-orange-500/20 text-orange-400 rounded">
-                      Retiring {formatRetirementDate(model.deprecationDate)}
+                    <span className="text-xs px-1.5 py-0.5 bg-warn-tint text-warn rounded">
+                      {formatRetirementDate(model.deprecationDate)} 종료
                     </span>
                   )}
                   {isDeprecated && (
-                    <span className="text-xs px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded">
-                      Deprecated
+                    <span className="text-xs px-1.5 py-0.5 bg-warn-tint text-warn rounded">
+                      종료됨
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">{model.description}</p>
+                <p className="text-xs text-ink-mute mt-0.5">{model.description}</p>
               </div>
               {isSelected && (
-                <div className="w-2 h-2 bg-blue-500 rounded-full" />
+                <div className="w-2 h-2 bg-court rounded-full" />
               )}
             </button>
           );
@@ -124,14 +125,14 @@ export function ModelSwitcher({
   // Full dropdown with current selection display
   return (
     <div className="space-y-2">
-      <label className="block text-sm font-medium text-slate-300">
+      <label className="block text-sm font-medium text-ink-soft">
         AI Model
       </label>
       <div className="relative">
         <select
           value={currentModel}
           onChange={(e) => onModelChange(e.target.value as GeminiModelId)}
-          className="w-full appearance-none bg-slate-800 border border-slate-700 rounded-lg pl-4 pr-10 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 cursor-pointer"
+          className="w-full appearance-none bg-surface border border-line rounded-lg pl-4 pr-10 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-court cursor-pointer"
         >
           {modelList.map((model) => (
             <option
@@ -147,13 +148,13 @@ export function ModelSwitcher({
             </option>
           ))}
         </select>
-        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 pointer-events-none" />
+        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-mute pointer-events-none" />
       </div>
       {currentModelData && (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-mute">
           {currentModelData.description}
           {isNearEOL(currentModelData) && currentModelData.deprecationDate && (
-            <span className="ml-2 text-orange-400">
+            <span className="ml-2 text-warn">
               ⚠️ Retiring {formatRetirementDate(currentModelData.deprecationDate)}
             </span>
           )}
