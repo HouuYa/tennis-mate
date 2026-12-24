@@ -152,67 +152,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
         </div>
       )}
 
-      {/* 2. Match History (Past) */}
-      <div className="space-y-3 relative">
-        {finishedMatches.length > 0 && <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-slate-800 -z-10" />}
-
-        {finishedMatches.map((match, idx) => (
-          <div key={match.id} className="flex gap-4 items-start animate-in fade-in slide-in-from-left-4">
-            <div className="flex flex-col items-center min-w-[32px]">
-              <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-xs font-mono text-slate-300 border border-slate-600">
-                {idx + 1}
-              </div>
-            </div>
-
-            <div className="flex-1 min-w-0 bg-slate-800/80 rounded-lg p-3 border border-slate-700">
-              {editingMatch === match.id ? (
-                // Edit Mode
-                <div className="flex flex-col gap-2">
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-sm text-white min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamA.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamA.player2Id, players, activePlayers)}</span>
-                    <input type="number" value={editScoreA} onChange={e => setEditScoreA(parseInt(e.target.value) || 0)} aria-label="위쪽 팀 점수" className="w-14 h-11 shrink-0 text-base bg-slate-900 text-white text-center rounded border border-slate-600" />
-                  </div>
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-sm text-white min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamB.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamB.player2Id, players, activePlayers)}</span>
-                    <input type="number" value={editScoreB} onChange={e => setEditScoreB(parseInt(e.target.value) || 0)} aria-label="아래쪽 팀 점수" className="w-14 h-11 shrink-0 text-base bg-slate-900 text-white text-center rounded border border-slate-600" />
-                  </div>
-                  <div className="flex gap-2 mt-1">
-                    <button onClick={saveEditMatch} className="flex-1 h-11 text-sm bg-tennis-green text-slate-900 rounded font-bold">저장</button>
-                    <button onClick={() => setEditingMatch(null)} className="flex-1 h-11 text-sm bg-slate-700 text-white rounded">취소</button>
-                  </div>
-                </div>
-              ) : (
-                // View Mode
-                <div>
-                  <div className="flex flex-col gap-1">
-                    <div className={`flex justify-between items-center gap-2 ${match.scoreA > match.scoreB ? 'text-white font-bold' : 'text-slate-300'}`}>
-                      <span className="text-sm min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamA.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamA.player2Id, players, activePlayers)}</span>
-                      <span className="text-lg tabular-nums">{match.scoreA}</span>
-                    </div>
-                    <div className={`flex justify-between items-center gap-2 ${match.scoreB > match.scoreA ? 'text-white font-bold' : 'text-slate-300'}`}>
-                      <span className="text-sm min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamB.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamB.player2Id, players, activePlayers)}</span>
-                      <span className="text-lg tabular-nums">{match.scoreB}</span>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 mt-2 -mb-2 border-t border-slate-700">
-                    <button onClick={() => startEditMatch(match)} aria-label={`${idx + 1}번째 경기 점수 수정`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-tennis-green">
-                      <Edit3 size={14} /> 수정
-                    </button>
-                    <button onClick={() => undoFinishMatch(match.id)} aria-label={`${idx + 1}번째 경기 종료 취소`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-blue-400">
-                      <RotateCcw size={14} /> 종료 취소
-                    </button>
-                    <button onClick={() => handleDelete(match.id)} aria-label={`${idx + 1}번째 경기 삭제`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-red-400">
-                      <Trash2 size={14} /> 삭제
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* 3. Current Match (Active) */}
+      {/* 2. Current Match (Active) */}
       {allMatchesFinished && (
         <div className="mb-6 bg-gradient-to-br from-tennis-green/10 to-tennis-green/5 p-6 rounded-xl border-2 border-tennis-green/30 space-y-4 animate-in fade-in slide-in-from-bottom-4">
           <div className="flex items-center gap-3">
@@ -306,7 +246,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
         )}
       </div>
 
-      {/* 4. Queued / Planned Matches */}
+      {/* 3. Queued / Planned Matches */}
       {queuedMatches.length > 0 && (
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-slate-400 px-2 mt-4 flex items-center gap-2">
@@ -348,7 +288,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
         </div>
       )}
 
-      {/* 5. Session Planner */}
+      {/* 4. Session Planner */}
       {!allMatchesFinished && (
         <div className="mt-8 bg-slate-800 p-4 rounded-xl border border-slate-700">
           <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
@@ -358,7 +298,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
             모두 비슷한 횟수로 출전하도록 짭니다.
           </p>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 bg-slate-900 px-3 py-2 rounded-lg border border-slate-700">
+            <div className="flex items-center gap-2 bg-slate-900 pl-3 pr-1 rounded-lg border border-slate-700">
               <span className="text-xs text-slate-400 font-bold whitespace-nowrap">경기 수</span>
               <input
                 type="number"
@@ -367,7 +307,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
                 value={planCount}
                 onChange={(e) => setPlanCount(parseInt(e.target.value) || 0)}
                 aria-label="추가할 경기 수"
-                className="w-10 text-base bg-transparent text-white font-bold text-center focus:outline-none"
+                className="w-12 h-11 text-base bg-transparent text-white font-bold text-center"
               />
             </div>
             <button
@@ -381,7 +321,70 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
         </div>
       )}
 
+      {/* 5. Match History (Past), newest first */}
+      {finishedMatches.length > 0 && (
+        <h3 className="text-xs font-bold text-slate-400 px-2 !mt-8 flex items-center gap-2">
+          <CheckCircle size={12} /> 끝난 경기
+        </h3>
+      )}
+      <div className="space-y-3 !mt-3 relative">
+        {finishedMatches.length > 0 && <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-slate-800 -z-10" />}
 
+        {finishedMatches.map((match, idx) => ({ match, idx })).reverse().map(({ match, idx }) => (
+          <div key={match.id} className="flex gap-4 items-start animate-in fade-in slide-in-from-left-4">
+            <div className="flex flex-col items-center min-w-[32px]">
+              <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-xs font-mono text-slate-300 border border-slate-600">
+                {idx + 1}
+              </div>
+            </div>
+
+            <div className="flex-1 min-w-0 bg-slate-800/80 rounded-lg p-3 border border-slate-700">
+              {editingMatch === match.id ? (
+                // Edit Mode
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-sm text-white min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamA.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamA.player2Id, players, activePlayers)}</span>
+                    <input type="number" value={editScoreA} onChange={e => setEditScoreA(parseInt(e.target.value) || 0)} aria-label="위쪽 팀 점수" className="w-14 h-11 shrink-0 text-base bg-slate-900 text-white text-center rounded border border-slate-600" />
+                  </div>
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-sm text-white min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamB.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamB.player2Id, players, activePlayers)}</span>
+                    <input type="number" value={editScoreB} onChange={e => setEditScoreB(parseInt(e.target.value) || 0)} aria-label="아래쪽 팀 점수" className="w-14 h-11 shrink-0 text-base bg-slate-900 text-white text-center rounded border border-slate-600" />
+                  </div>
+                  <div className="flex gap-2 mt-1">
+                    <button onClick={saveEditMatch} className="flex-1 h-11 text-sm bg-tennis-green text-slate-900 rounded font-bold">저장</button>
+                    <button onClick={() => setEditingMatch(null)} className="flex-1 h-11 text-sm bg-slate-700 text-white rounded">취소</button>
+                  </div>
+                </div>
+              ) : (
+                // View Mode
+                <div>
+                  <div className="flex flex-col gap-1">
+                    <div className={`flex justify-between items-center gap-2 ${match.scoreA > match.scoreB ? 'text-white font-bold' : 'text-slate-300'}`}>
+                      <span className="text-sm min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamA.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamA.player2Id, players, activePlayers)}</span>
+                      <span className="text-lg tabular-nums">{match.scoreA}</span>
+                    </div>
+                    <div className={`flex justify-between items-center gap-2 ${match.scoreB > match.scoreA ? 'text-white font-bold' : 'text-slate-300'}`}>
+                      <span className="text-sm min-w-0 [overflow-wrap:anywhere]">{getNameWithNumber(match.teamB.player1Id, players, activePlayers)} & {getNameWithNumber(match.teamB.player2Id, players, activePlayers)}</span>
+                      <span className="text-lg tabular-nums">{match.scoreB}</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 mt-2 -mb-2 border-t border-slate-700">
+                    <button onClick={() => startEditMatch(match)} aria-label={`${idx + 1}번째 경기 점수 수정`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-tennis-green">
+                      <Edit3 size={14} /> 수정
+                    </button>
+                    <button onClick={() => undoFinishMatch(match.id)} aria-label={`${idx + 1}번째 경기 종료 취소`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-blue-400">
+                      <RotateCcw size={14} /> 종료 취소
+                    </button>
+                    <button onClick={() => handleDelete(match.id)} aria-label={`${idx + 1}번째 경기 삭제`} className="h-11 flex items-center justify-center gap-1 text-xs text-slate-300 hover:text-red-400">
+                      <Trash2 size={14} /> 삭제
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
 
       {/* End Session Confirmation Dialog */}
       {showEndSessionDialog && (
