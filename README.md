@@ -1,335 +1,100 @@
 # Tennis Mate (테니스 메이트)
 
-<div align="center">
+테니스 복식 모임의 대진표를 짜고 점수를 기록하는 모바일 웹앱입니다. 선수 이름만 넣으면 모두가 고르게 뛰는 순서를 만들어 주고 모임이 끝나면 순위와 경기 결과를 카카오톡에 붙여 넣을 글로 정리해 줍니다.
 
-![Version](https://img.shields.io/badge/version-2.1.0-brightgreen)
-![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript)
-![Gemini](https://img.shields.io/badge/AI-Gemini%20Pro-8E75B2?logo=google)
-![License](https://img.shields.io/badge/License-MIT-green)
+**[앱 열기](https://tennis-scoring-mate.netlify.app)** | [구조 설명](./ARCHITECTURE.md) | [배포 방법](./DEPLOYMENT.md) | [변경 내역](./HISTORY.md) | [할 일](./TODO.md)
 
-**모바일 환경에 최적화된 테니스 매치 매니저**
-<br/>
-This project serves as a sandbox for experimenting with [the rule-grounded RAG system](https://github.com/HouuYa/Tennis_Rules_RAG) using Supabase as the operational backbone.
+![저장할 곳 고르기, 선수 추가, 점수 입력, 순위와 결과 화면](./files/app-screens.png)
 
-공정한 로테이션, 직관적인 매치 큐(Queue), AI 코칭, 그리고 3가지 저장소 옵션을 제공합니다.
+## 사용 순서
 
-[앱 보기](https://tennis-scoring-mate.netlify.app/) | [배포 가이드](./DEPLOYMENT.md) | [변경 내역](./HISTORY.md) | [아키텍처](./ARCHITECTURE.md) | [로드맵](./TODO.md)
-
-</div>
-
----
-
-## 📖 개요 (Overview)
-
-**Tennis Mate**는 테니스 클럽 모임에서 복잡한 경기 순서와 점수 기록을 간편하게 관리하기 위해 만들어진 웹 애플리케이션입니다.
-
-**v1.0.0 MVP**에서는 3가지 저장소 모드를 제공하여 사용자가 원하는 방식으로 데이터를 관리할 수 있습니다:
-- **Guest Mode**: 로컬 스토리지 (서버 없음)
-- **Google Sheets Mode** (NEW!): 내 구글 시트를 DB로 사용 (BYODB)
-- **Cloud Mode**: Supabase 클라우드 저장소
-
-라운드 로빈 로직을 통해 4인부터 8인까지 플레이어의 공정한 파트너 매칭을 해줍니다.
-
----
-
-## 🚀 주요 기능 (Key Features)
-
-### 1. 💾 3가지 저장소 모드
-![최초 화면](./files/front_image%20260211.png)
-
-
-#### 🧑 Guest Mode (Local Storage)
-- **특징**: 서버 없이 브라우저에 저장
-- **장점**: 즉시 시작, 설정 불필요
-- **적합**: 개인 사용, 단일 디바이스
-
-#### 📊 Google Sheets Mode (BYODB - NEW in v1.0.0!)
-- **특징**: 내 구글 시트를 데이터베이스로 사용
-- **장점**:
-  - 완전한 데이터 소유권
-  - 무료 무제한 저장
-  - Excel/CSV 언제든지 내보내기
-  - 최근 100경기 자동 동기화
-  - **Batch Save**: 세션 종료 시 모든 경기를 한 번에 저장 (속도 & 안정성 개선)
-- **설정**: 단계별 가이드 제공 (Google Apps Script 배포)
-- **적합**: 데이터 통제가 중요한 사용자
-
-#### ☁️ Cloud Mode (Supabase)
-- **특징**: Supabase 클라우드 DB 사용
-- **장점**: 멀티 디바이스 동기화, 세션 관리
-- **적합**: 팀 공유, 다중 디바이스 사용
-
-### 2. 📅 스마트 세션 플래닝 & 로테이션
-- **자동 대진표 생성**: 플레이어 수(4~8명)에 맞춰 Round Robin 조합 자동 생성
-- **공정한 휴식 로직**: 누구도 연속으로 쉬거나 불공평하게 경기하지 않도록 관리
-- **순서 편집**: 드래그 앤 드롭으로 대기 순서 수동 조정 (모바일 최적화)
-
-### 3. 🎾 통합 매치 스케줄링
-- **타임라인 뷰**: [과거 경기] → [현재 경기] → [대기 큐]를 한 화면에서 확인
-- **실행 취소 (Undo)**: 실수로 종료한 경기를 되돌려 점수 수정 가능
-- **스케줄 보호**: 대기 중인 경기 덮어쓰기 방지 경고
-
-### 4. 📊 고급 통계 및 분석
-- **리더보드**: 승률, 포인트, 게임 득실 등 상세 통계
-- **Best Partnerships**: 승률이 높은 파트너 조합 자동 분석
-- **Head-to-Head Analysis**: 두 선수 간 직접 대결 전적 비교, 승/무/패 통계 및 승률 시각화
-- **Advanced Analytics** (NEW in v2.1.0!):
-  - 데이터 소스 선택: 현재 세션(Session) / 전체 기록(All-Time, Supabase DB)
-  - Win Rate Trend 차트 (Recharts AreaChart)
-  - Best Partners, Rival Stats 동적 분석
-
-### 5. 🤖 AI 코치 (Powered by Gemini)
-![AI 코치 메뉴 위치](./files/ai%20coach%202.png)
-
-
-- **동적 모델 선택**:
-  - Gemini API에서 실시간으로 사용 가능한 모델 목록 자동 조회
-  - Preview·Gemma 등 불안정 모델 자동 필터링
-  - Deprecated 모델 🟡 / 종료 임박(90일) 모델 🟠 시각적 표시
-  - API 키 없을 때는 정적 폴백 목록 사용
-- **2단계 API 키 설정**:
-  - Step 1: API 키 입력 → 유효성 검증
-  - Step 2: 검증 완료 후 동적 모델 목록에서 선택 → 저장
-  - 채팅 헤더 "키 변경" 버튼으로 언제든 재설정 가능
-- **컴팩트 디자인**:
-  - 기본적으로 작은 버튼만 표시 (공간 효율성 향상)
-  - 클릭하여 확장/축소 가능
-  - Progressive Disclosure: 필요한 기능만 단계적으로 표시
-- **매치 분석**:
-  - Google Gemini API로 경기 데이터 분석
-  - MVP, 최고 파트너, 승률 분석을 자연어로 브리핑
-  - 독립 모달로 분리되어 더 나은 사용자 경험
-- **테니스 규칙 질문**:
-  - RAG (Retrieval-Augmented Generation) 시스템
-  - 테니스 규칙 PDF 기반 AI 검색
-  - 영어/한글 규칙 문서 지원
-  - 출처 표시 및 유사도 점수
-  - 채팅 인터페이스로 자유로운 질문
-
----
-
-## 🛠 기술 스택 (Tech Stack)
-
-| 분류 | 기술 |
-|------|------|
-| **Frontend** | React 19, TypeScript 5.8, Vite 6 |
-| **Styling** | Tailwind CSS, Lucide Icons |
-| **Charts** | Recharts (AreaChart, Win Rate Trend) |
-| **State** | Context API |
-| **Storage** | LocalStorage (Guest) / Google Sheets (BYODB) / Supabase (Cloud) |
-| **Backend** | Google Apps Script (Sheets Mode), Supabase Postgres (Cloud Mode) |
-| **AI** | Google Gemini API (@google/genai), RAG with pgvector |
-| **Vector DB** | Supabase pgvector (Tennis Rules Search) |
-| **Deploy** | Netlify (with Serverless Functions) |
-
----
-
-## 🏗 아키텍처 (Architecture)
-
-Tennis Mate는 **Multi-Backend Architecture**를 채택했습니다.
-
-### 핵심 패턴
-- **DataService Interface**: 3가지 모드 모두 동일한 인터페이스 구현
-- **Mode Switching**: 앱 시작 시 사용자가 모드 선택
-- **Client-Side Analytics**: 모든 통계는 클라이언트에서 계산
-
-### 데이터 흐름
-```
-User Action → AppContext → DataService (Local/Sheets/Cloud) → Storage
+```mermaid
+flowchart LR
+    A["저장할 곳<br/>고르기"] --> B["모임 시작<br/>날짜, 장소"]
+    B --> C["선수 추가<br/>4명 이상"]
+    C --> D["대진표<br/>만들기"]
+    D --> E["점수 입력"]
+    E -->|다음 경기| E
+    E --> F["모임 마치기"]
+    F --> G["순위 확인,<br/>결과 보내기"]
 ```
 
-자세한 구조는 [ARCHITECTURE.md](./ARCHITECTURE.md)를 참고하세요.
+모임 도중에 누가 먼저 가면 선수 화면에서 빼면 됩니다. 남은 경기는 앱이 다시 짭니다.
 
----
+## 저장할 곳 고르기
 
-## ⚡ 시작하기 (Getting Started)
+첫 화면에서 기록을 남길 곳을 고릅니다.
 
-### 1. 설치
+| | 이 폰에만 저장 | 내 구글 시트에 저장 | 모임 기록 함께 보기 |
+|---|---|---|---|
+| 준비 | 없음 | 처음 한 번 시트 연결 (PC 필요) | 없음 |
+| 기록 위치 | 이 폰의 브라우저 | 본인 구글 시트 | 앱 공용 데이터베이스 |
+| 인터넷 | 앱을 연 뒤에는 필요 없음 | 연결하고 저장할 때 필요 | 필요 |
+| 볼 수 있는 사람 | 이 폰을 쓰는 사람 | 시트를 공유받은 사람과 웹 앱 주소를 아는 사람 | 앱을 쓰는 누구나 |
+| 주의할 점 | 브라우저 데이터를 지우면 기록도 사라짐 | 저장한 경기는 시트에서 직접 수정 | 누구나 기록을 고칠 수 있음 |
+
+"이 폰에만 저장"을 쓴다면 기록 화면의 **백업 파일 저장**을 가끔 눌러 두세요. 폰을 바꿀 때도 이 파일을 가져오면 지난 기록까지 옮겨집니다.
+
+구글 시트는 [한국어 안내](./GOOGLE_SHEETS_SETUP_GUIDE_KO.md)나 [영어 안내](./GOOGLE_SHEETS_SETUP_GUIDE_EN.md)를 보고 연결합니다. 앱 안의 "연결 방법 보기"에도 같은 순서가 있습니다. 2026년 12월 전에 연결했다면 앱에서 최근 100경기까지만 보입니다. 새 코드를 붙여 넣고 다시 배포하면 전부 보입니다.
+
+## 주요 기능
+
+**대진표**
+- 출전 횟수를 고르게 맞춥니다. 4~8명은 미리 짜 둔 순서표를 쓰고 9명부터는 경기마다 가장 적게 뛴 사람을 먼저 넣습니다.
+- 같은 파트너와 되풀이해서 만나지 않게 짝을 고릅니다.
+- 늦게 온 선수를 넣거나 먼저 간 선수를 빼고 이어서 진행할 수 있습니다.
+
+**기록**
+- 오늘 순위는 물론 월별, 전체 기간 순위도 승점순이나 승률순으로 봅니다.
+- 순위표에서 이름을 누르면 승률 변화, 잘 맞는 파트너, 상대 전적이 나옵니다.
+- 새 모임을 만들지 않고 지난 기록만 열어 볼 수 있습니다.
+- 결과를 글로 복사하거나 메신저로 바로 보냅니다.
+
+**AI 코치** (본인의 Gemini API 키 필요)
+- 경기 기록을 읽고 누가 잘했는지, 어떤 짝이 좋았는지 설명합니다.
+- 테니스 규칙을 물으면 규정집에서 찾은 조항을 근거로 답합니다. 지금은 영문 규정만 등록되어 있습니다.
+
+규칙 질문만 따로 쓰려면 [테니스 규칙 챗봇](https://tennis-rules-rag.netlify.app)을 여세요. 소스는 [Tennis_Rules_RAG](https://github.com/HouuYa/Tennis_Rules_RAG)에 있습니다.
+
+**관리자**
+- 지난 경기 입력, 이름이 겹친 선수 합치기, 잘못된 점수나 장소 수정을 한 화면에서 처리합니다.
+
+## 개발 환경 만들기
+
+Node.js 20 이상이 필요합니다.
+
 ```bash
 git clone https://github.com/HouuYa/tennis-mate.git
 cd tennis-mate
 npm install
-```
-
-### 2. 환경 변수 설정 (선택 사항)
-
-#### AI 기능 사용 시
-`.env` 파일을 생성하고 Gemini API 키를 입력합니다.
-```bash
-VITE_GEMINI_API_KEY=your_api_key_here
-```
-
-#### Cloud Mode 사용 시
-Supabase 프로젝트 설정이 필요합니다.
-```bash
-VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
-#### Admin Dashboard 사용 시 (v1.3.1+)
-Netlify 환경변수에 설정합니다 (서버사이드 인증, 클라이언트 번들에 미포함).
-
-**필수 환경변수 (서버사이드):**
-```bash
-ADMIN_ID=admin
-ADMIN_PASSWORD=<strong_password>
-ADMIN_JWT_SECRET=<random_32char_string>
-```
-
-**JWT Secret 생성:**
-```bash
-# Mac/Linux
-openssl rand -base64 32
-
-# Windows (Node.js)
-node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-```
-
-> **중요**: `VITE_` 접두사가 없으므로 서버사이드에서만 접근 가능합니다.
-> 로컬 개발 시 `netlify dev`로 실행해야 Admin 로그인이 작동합니다.
-> 자세한 배포 가이드: [DEPLOYMENT.md](./DEPLOYMENT.md)
-
-### 3. 실행
-```bash
+cp .env.local.example .env.local
 npm run dev
 ```
-브라우저에서 `http://localhost:5173` 접속
 
----
+브라우저에서 `http://localhost:3000`을 엽니다. "이 폰에만 저장"과 "내 구글 시트에 저장"은 `.env.local`을 비워 둬도 동작합니다.
 
-### 설정 가이드 (Setup Guides)
+| 하려는 일 | 필요한 값 |
+|---|---|
+| 모임 기록 함께 보기 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+| 관리자 화면 | 위 두 값과 `ADMIN_ID`, `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET`, `SUPABASE_SECRET_KEY` |
+| 내 컴퓨터에서 AI 시험 | `VITE_GEMINI_API_KEY` |
 
-#### Google Sheets Mode
-- 🇰🇷 [한국어 설정 가이드 (Korean)](./GOOGLE_SHEETS_SETUP_GUIDE_KO.md)
-- 🇺🇸 [English Setup Guide](./GOOGLE_SHEETS_SETUP_GUIDE_EN.md)
+> [!WARNING]
+> 이름이 `VITE_`로 시작하는 값은 웹사이트 파일에 그대로 들어가 누구나 볼 수 있습니다. 비밀번호나 비밀 키에는 붙이지 마세요. `VITE_GEMINI_API_KEY`도 배포 환경에는 넣지 않습니다.
 
-#### AI Coach RAG System (관리자용)
-- 🇰🇷 [테니스 규칙 RAG 설정 가이드](./RAG_SETUP_GUIDE_KO.md)
+관리자 로그인은 서버 함수를 쓰므로 `npm run dev` 대신 `netlify dev`로 실행해야 확인할 수 있습니다.
 
-### 요약 (Quick Start)
-1. **앱에서 "Google Sheets Mode" 선택**
-2. **"설정 가이드 보기" 버튼 클릭**
-3. **가이드 따라하기**:
-   - ⚙️ 톱니바퀴 아이콘 -> **Web app** 선택
-   - ⚠️ 필수 설정: **Execute as: Me**, **Who has access: Anyone**
-   - 생성된 **Web App URL**을 Tennis Mate 앱에 입력
-4. "End Session" 클릭 시 모든 데이터가 Google Sheets에 일괄 저장 (Batch Save)
+```bash
+npm test        # 단위 테스트
+npm run build   # 배포용 파일 만들기
+```
 
-## 🛠 Google Sheets Backend Setup
-자세한 설정 방법과 코드는 아래 가이드를 참고하세요:
-- [한국어 가이드](./GOOGLE_SHEETS_SETUP_GUIDE_KO.md)
-- [English Guide](./GOOGLE_SHEETS_SETUP_GUIDE_EN.md)
+## 기술
 
----
+React 19, TypeScript, Vite, Tailwind CSS로 화면을 만들었습니다. 공용 기록은 Supabase에, 관리자 기능은 Netlify Functions에, AI 기능은 Google Gemini에 맡깁니다. 자세한 흐름은 [ARCHITECTURE.md](./ARCHITECTURE.md)에 그림으로 정리했습니다.
 
-## 📝 로드맵
+## 문의와 기여
 
-### ✅ v1.1.0 (완료 - 2026-01-06)
-- [x] 3가지 저장소 모드 (Guest/Sheets/Cloud)
-- [x] Google Sheets Mode 전체 구현
-- [x] Head-to-Head 라이벌 분석
-- [x] Best Partnerships 분석
-- [x] 4~8인 로테이션 및 매치메이킹
-- [x] AI 코치 (Gemini)
-- [x] 클라우드 세션 관리
+버그나 제안은 [Issues](https://github.com/HouuYa/tennis-mate/issues)에 남겨 주세요. 코드를 보낼 때는 새 브랜치에서 작업한 뒤 Pull Request를 열면 됩니다.
 
-### ✅ v1.1.1 (완료 - 2026-01-07)
-- [x] Guest Mode 세션 관리자 추가
-- [x] 모든 모드 "Back to Mode Selection" 하단 통일
-- [x] 페이지 새로고침 시 모드 유지
-- [x] ModeSelection 한국어 설명 추가
-- [x] GoogleSheetsGuide 스크린샷 이미지 추가
-
-### ✅ v1.2.0 (완료 - 2026-01-14)
-- [x] AI Coach UI/UX 대폭 개선
-  - [x] 컴팩트하고 접을 수 있는 디자인
-  - [x] Progressive Disclosure UX
-  - [x] 독립 모달 컴포넌트 (StatsAnalysisModal, TennisRulesChatModal)
-- [x] AI Coach RAG 시스템 구현
-  - [x] 테니스 규칙 PDF 검색 기능
-  - [x] Python ETL 파이프라인
-  - [x] pgvector 기반 유사도 검색
-  - [x] Edge Function 배포
-  - [x] RAG 설정 가이드 작성
-- [x] Type Safety 개선 (ChatMessageSource interface 분리)
-
-### ✅ v1.3.0 (완료 - 2026-02-16)
-- [x] Cloud Mode Admin Dashboard
-  - [x] Admin 인증 (환경변수 기반, Supabase Auth 미사용)
-  - [x] Pending Operations 패턴 (Undo/Commit 일괄 처리)
-  - [x] Player 관리 (이름 변경, 삭제, 중복 병합)
-  - [x] Session/Match 관리 (위치/점수 편집, 삭제)
-  - [x] Quick Entry (경기 빠른 입력)
-- [x] Supabase RLS 진단 도구
-  - [x] SELECT/INSERT/UPDATE/DELETE 자동 테스트
-  - [x] RLS 차단 감지 (.select() 체이닝)
-- [x] AdminETLPage (테니스 규칙 PDF ETL 관리)
-- [x] Player 삭제 복원 리스트
-- [x] Score 리셋 버그 수정
-
-### ✅ v1.4.0 / v2.0.0 (완료 - 2026-02-19)
-- [x] 동적 Gemini 모델 선택 (실시간 API 조회, 자동 필터링)
-- [x] 2단계 API 키 설정 UX (키 입력 → 모델 선택)
-- [x] 채팅 헤더 "키 변경" 버튼
-- [x] ModelSwitcher Deprecated / Near-EOL 배지
-- [x] 코드 정리 (미사용 import, console.log, 중복 타입)
-- [x] recharts 제거 (당시 미사용) → v2.1.0에서 기능 추가와 함께 재도입
-
-### ✅ v2.1.0 (완료 - 2026-03-02)
-- [x] Advanced Analytics 데이터 소스 선택 (Session / All-Time Supabase DB)
-- [x] Recharts AreaChart 도입 (Win Rate Trend 차트)
-- [x] LocationPicker Supabase 드롭다운으로 개선 (모바일 UI 수정)
-- [x] StatsView UI 동선 개선 (Advanced Analytics 최우선 배치)
-- [x] 보안 수정 — UUID injection 방지 (`getPlayerMatches`)
-- [x] 성능 최적화 — 중복 `getAllPlayers()` 호출 조건부 처리
-- [x] 버그 수정 — Supabase 환경변수 미설정 시 앱 크래시
-
-### 🔮 v3.0.0 (장기)
-- [ ] 다중 코트 지원 (2개 코트 동시 진행)
-- [ ] Tie-break 스코어 지원 (7-6 (4) 형식)
-- [ ] 실시간 동기화 (WebSocket)
-- [ ] 팀 대항전 모드
-- [ ] 토너먼트 브라켓 생성
-- [ ] 모바일 앱 (React Native)
-- [ ] 플레이어 아바타 업로드
-
-더 자세한 계획은 [TODO.md](./TODO.md)에서 확인하세요.
-
----
-
-## 🤝 기여하기 (Contributing)
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
----
-
-## 📄 라이선스 (License)
-
-MIT License - 자유롭게 사용, 수정, 배포 가능합니다.
-
----
-
-## 📧 문의 (Contact)
-
-프로젝트 링크: [https://github.com/HouuYa/tennis-mate](https://github.com/HouuYa/tennis-mate)
-
-웹앱 링크: [https://tennis-scoring-mate.netlify.app](https://tennis-scoring-mate.netlify.app)
-
-테니스 규칙 웹앱 링크 : [https://tennis-rules-rag.netlify.app/tennis_chat](https://tennis-rules-rag.netlify.app/tennis_chat)
-
-이슈 및 버그 리포트: [Issues](https://github.com/HouuYa/tennis-mate/issues)
-
----
-
-<div align="center">
-
-**Tennis Mate v2.1.0**
-
-Made with ❤️ & 🎾 by [HouuYa](https://github.com/HouuYa)
-
-</div>
+MIT License

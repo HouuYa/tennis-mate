@@ -1,17 +1,25 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, ReactNode, PropsWithChildren } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode, PropsWithChildren } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Player, Match, AppState, FeedMessage } from '../types';
-import { APP_STORAGE_KEY, INITIAL_PLAYERS } from '../constants';
+import { APP_STORAGE_KEY } from '../constants';
 import { generateNextMatch, generateSessionSchedule } from '../utils/matchmaking';
 import { recalculatePlayerStats } from '../utils/statsUtils';
 import { DataService } from '../services/DataService';
 import { LocalDataService } from '../services/LocalDataService';
 import { SupabaseDataService } from '../services/SupabaseDataService';
-import { GoogleSheetsDataService, isSheetMatch } from '../services/GoogleSheetsDataService';
+import { GoogleSheetsDataService, isSheetMatch, sheetPlayerId } from '../services/GoogleSheetsDataService';
 import { buildShareLink } from '../utils/shareLink';
+import { archiveMeeting, Backup, clearGuestRecords, GUEST_PAST_KEY, mergeRecords, readPast, Records, stampMatches } from '../utils/guestRecords';
+import { useToast } from './ToastContext';
 import {
   SessionDraft, SHEETS_DRAFT_KEY, cloudDraftKey, getUnsavedMatches, markSaved, mergeDraft, pruneCloudDrafts, readDraft, writeDraft
 } from '../utils/sessionDraft';
+
+export interface MeetingStart {
+  location: string;
+  date: string;
+  keepPlayers: boolean;
+}
 
 interface AppContextType {
   players: Player[];
@@ -24,10 +32,14 @@ interface AppContextType {
   loadCloudSession: (sessionId: string) => Promise<void>;
 
   // Google Sheets specific methods
-  setGoogleSheetsUrl: (url: string) => Promise<void>;
-  testGoogleSheetsConnection: () => Promise<boolean>;
-  loadGoogleSheetsData: () => Promise<void>;
+  connectGoogleSheets: (url: string) => Promise<void>;
   getGoogleSheetsUrl: () => string | null;
+  startSheetsSession: (start: MeetingStart) => void;
+
+  // Guest mode: finished meetings move to the past records
+  startGuestSession: (start: MeetingStart) => void;
+  /** Close the running meeting so a new one can be started. Records stay on this phone. */
+  leaveSession: () => void;
 
   addPlayer: (name: string, fromDB?: Player) => Promise<void>;
   getAllPlayers: () => Promise<Player[]>;
@@ -36,6 +48,8 @@ interface AppContextType {
   shufflePlayers: () => void;
   togglePlayerActive: (id: string) => void;
   deletePlayer: (id: string) => boolean;
+  /** Take a player out of the matches still to come and plan those again. False if they are on court now. */
+  leaveSchedule: (id: string) => boolean;
   createNextMatch: () => boolean;
   generateSchedule: (count: number, overwrite?: boolean) => void;
   finishMatch: (matchId: string, scoreA: number, scoreB: number) => void;
@@ -45,7 +59,7 @@ interface AppContextType {
   postAnnouncement: (text: string, author?: string) => void;
   resetData: () => void;
   exportData: () => string;
-  importData: (jsonString: string) => boolean;
+  importData: (backup: Backup) => void;
   getShareableLink: () => string;
   sessionLocation: string;
   setSessionLocation: (loc: string) => void;
@@ -56,11 +70,12 @@ interface AppContextType {
   saveAllToSheets: () => Promise<void>;
   saveAllToCloud: () => Promise<void>;
   getPlayerAllTimeMatches: (playerId: string) => Promise<Match[]>;
+  getAllRecords: () => Promise<Records & { truncated?: boolean }>;
 
   // Unsaved work (Cloud / Google Sheets)
   sessionActive: boolean;
   unsavedCount: number;
-  hasSheetsDraft: boolean;
+  sheetsDraft: (SessionDraft & { unsaved: number }) | null;
   resumeSheetsDraft: () => void;
 }
 
@@ -84,12 +99,7 @@ const createLog = (type: FeedMessage['type'], content: string, author?: string):
 });
 
 const createDefaults = (): AppState => ({
-  players: INITIAL_PLAYERS.map(name => ({
-    id: uuidv4(),
-    name,
-    active: true,
-    stats: { matchesPlayed: 0, wins: 0, losses: 0, draws: 0, gamesWon: 0, gamesLost: 0, restCount: 0 }
-  })),
+  players: [],
   matches: [],
   feed: [createLog('SYSTEM', '테니스 메이트에 오신 것을 환영합니다! 선수를 추가하고 경기를 시작하세요.')]
 });
@@ -100,7 +110,10 @@ const readGuestState = (): AppState => {
     if (parsed) {
       const players = parsed.players || [];
       const matches = parsed.matches || [];
-      return { players: recalculatePlayerStats(players, matches), matches, feed: parsed.feed || [] };
+      return {
+        players: recalculatePlayerStats(players, matches), matches, feed: parsed.feed || [],
+        location: parsed.location || '', date: parsed.date || ''
+      };
     }
   } catch (e) {
     console.error("Failed to parse saved data", e);
@@ -129,14 +142,15 @@ const loadInitial = () => {
 };
 
 export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
+  const { showToast } = useToast();
   const [initial] = useState(loadInitial);
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [dataService, setDataService] = useState<DataService>(initial.dataService);
   const [players, setPlayers] = useState<Player[]>(initial.state.players);
   const [matches, setMatches] = useState<Match[]>(initial.state.matches);
   const [feed, setFeed] = useState<FeedMessage[]>(initial.state.feed);
-  const [sessionLocation, setSessionLocation] = useState<string>(initial.draft?.location || '');
-  const [sessionDate, setSessionDate] = useState<string>(initial.draft?.date || '');
+  const [sessionLocation, setSessionLocation] = useState<string>((initial.draft ?? initial.state).location || '');
+  const [sessionDate, setSessionDate] = useState<string>((initial.draft ?? initial.state).date || '');
   // Where the running Cloud/Sheets session is kept on this phone (null = no session running)
   const [draftKey, setDraftKey] = useState<string | null>(initial.draftKey);
   // Finished matches already on the server
@@ -161,29 +175,41 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setMatches([]);
     setSaved({});
     setDraftKey(null);
+    setSessionLocation('');
+    setSessionDate('');
+  };
+
+  const storageWarned = useRef(false);
+  const warnStorageFull = () => {
+    if (storageWarned.current) return;
+    storageWarned.current = true;
+    showToast('이 폰에 기록을 저장하지 못했습니다. 저장 공간이 부족하거나 비공개 창일 수 있습니다. 기록 탭에서 백업해 주세요.', 'error', 0);
   };
 
   // Save to local storage on change (ONLY IN LOCAL MODE)
   useEffect(() => {
     if (mode === 'LOCAL' && (players.length > 0 || feed.length > 0)) {
-      const state: AppState = { players, matches, feed };
-      dataService.saveState(state);
+      dataService.saveState({ players, matches, feed, location: sessionLocation, date: sessionDate }).catch(e => {
+        console.error('Failed to save guest records', e);
+        warnStorageFull();
+      });
     }
-  }, [players, matches, feed, mode, dataService]);
+  }, [players, matches, feed, sessionLocation, sessionDate, mode, dataService]);
 
   // Cloud/Sheets results reach the server only when the session ends, so keep a copy on this phone
   useEffect(() => {
     if (draftKey) {
-      writeDraft(draftKey, { players, matches, feed, saved, location: sessionLocation, date: sessionDate });
+      const kept = writeDraft(draftKey, { players, matches, feed, saved, location: sessionLocation, date: sessionDate });
+      if (!kept) warnStorageFull();
     }
   }, [draftKey, players, matches, feed, saved, sessionLocation, sessionDate]);
 
   const unsavedMatches = draftKey ? getUnsavedMatches(matches, saved, mode === 'GOOGLE_SHEETS') : [];
 
-  const hasSheetsDraft = useMemo(() => {
-    if (mode !== 'GOOGLE_SHEETS' || draftKey) return false;
+  const sheetsDraft = useMemo(() => {
+    if (mode !== 'GOOGLE_SHEETS' || draftKey) return null;
     const draft = readDraft(SHEETS_DRAFT_KEY);
-    return !!draft && (draft.matches.some(m => !m.isFinished) || getUnsavedMatches(draft.matches, draft.saved, true).length > 0);
+    return draft && { ...draft, unsaved: getUnsavedMatches(draft.matches, draft.saved, true).length };
   }, [mode, draftKey]);
 
   const resumeSheetsDraft = () => {
@@ -194,27 +220,43 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   };
 
   // Google Sheets specific methods
-  const setGoogleSheetsUrl = async (url: string): Promise<void> => {
-    if (mode !== 'GOOGLE_SHEETS' || dataService.type !== 'GOOGLE_SHEETS') return;
+  const connectGoogleSheets = async (url: string): Promise<void> => {
+    if (dataService.type !== 'GOOGLE_SHEETS') return;
     const service = dataService as GoogleSheetsDataService;
+    // A wrong address must not replace the one that works
+    await service.testConnection(url);
     service.setWebAppUrl(url);
   };
 
-  const testGoogleSheetsConnection = async (): Promise<boolean> => {
-    if (mode !== 'GOOGLE_SHEETS' || dataService.type !== 'GOOGLE_SHEETS') return false;
-    const service = dataService as GoogleSheetsDataService;
-    return await service.testConnection();
+  // A new meeting starts with last time's players (nobody has played yet) or with an empty list
+  const beginMeeting = ({ location, date, keepPlayers }: MeetingStart, roster: Player[]) => {
+    applyState({
+      players: keepPlayers ? recalculatePlayerStats(roster.filter(p => p.active), []) : [],
+      matches: [],
+      feed: [createLog('SYSTEM', '새 모임 기록을 시작했습니다.')]
+    });
+    setSaved({});
+    setSessionLocation(location);
+    setSessionDate(date);
   };
 
-  const loadGoogleSheetsData = async (): Promise<void> => {
-    if (mode !== 'GOOGLE_SHEETS' || dataService.type !== 'GOOGLE_SHEETS') return;
-    const service = dataService as GoogleSheetsDataService;
-    const state = await service.loadSession();
-    if (state) {
-      applyState(state);
-      setSaved(markSaved(state.matches));
-      setDraftKey(SHEETS_DRAFT_KEY);
-      addLog('SYSTEM', '구글 시트에서 기록을 불러왔습니다.');
+  const startSheetsSession = (start: MeetingStart) => {
+    beginMeeting(start, sheetsDraft?.players ?? []);
+    setDraftKey(SHEETS_DRAFT_KEY);
+  };
+
+  const startGuestSession = (start: MeetingStart) => {
+    // Throws when the phone is full; the running meeting is then left as it is
+    archiveMeeting({ players, matches, feed, location: sessionLocation, date: sessionDate });
+    beginMeeting(start, players);
+    // Ask the browser not to clear these records on its own
+    navigator.storage?.persist?.().catch(() => {});
+  };
+
+  const leaveSession = () => {
+    if (mode !== 'LOCAL') {
+      resetSessionState();
+      setFeed([]);
     }
   };
 
@@ -234,7 +276,10 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     // The session managers handle continuing, loading or starting a Cloud/Sheets session
     resetSessionState();
     if (newMode === 'LOCAL') {
-      applyState(readGuestState());
+      const guest = readGuestState();
+      applyState(guest);
+      setSessionLocation(guest.location || '');
+      setSessionDate(guest.date || '');
     } else {
       setFeed([]);
     }
@@ -292,9 +337,18 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   const activeMatch = matches.find(m => !m.isFinished) || null;
 
   const addPlayer = async (name: string, fromDB?: Player) => {
-    if (mode === 'CLOUD' && !fromDB) {
+    const sameName = (p: Player) => p.name.trim().toLowerCase() === name.trim().toLowerCase();
+
+    // Someone who left earlier today comes back
+    const gone = players.find(p => !p.active && (p.id === fromDB?.id || sameName(p)));
+    if (gone) {
+      setPlayers(prev => [...prev.filter(p => p.id !== gone.id), { ...gone, active: true }]);
+      addLog('SYSTEM', `${gone.name} 선수가 다시 합류했습니다.`);
+      return;
+    }
+
+    if (mode !== 'GOOGLE_SHEETS' && !fromDB) {
       // A typed name that is already registered must reuse that player, not create a duplicate
-      const sameName = (p: Player) => p.name.trim().toLowerCase() === name.trim().toLowerCase();
       fromDB = (await getAllPlayers()).find(sameName);
       if (fromDB && players.some(p => p.id === fromDB!.id)) return;
     }
@@ -304,7 +358,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     const newPlayer: Player = fromDB ? {
       ...fromDB,
       active: true, // Force active when adding to session (semantic: "I want this player today")
-      stats: fromDB.stats || { matchesPlayed: 0, wins: 0, losses: 0, draws: 0, gamesWon: 0, gamesLost: 0, restCount: 0 }
+      stats: (mode === 'CLOUD' && fromDB.stats) || { matchesPlayed: 0, wins: 0, losses: 0, draws: 0, gamesWon: 0, gamesLost: 0, restCount: 0 }
     } : {
       id: uuidv4(),
       name,
@@ -351,11 +405,12 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   };
 
   const reorderPlayers = (fromIndex: number, toIndex: number) => {
+    // Indexes count only the players who are here
     setPlayers(prev => {
-      const result = Array.from(prev);
+      const result = prev.filter(p => p.active);
       const [removed] = result.splice(fromIndex, 1);
       result.splice(toIndex, 0, removed);
-      return result;
+      return [...result, ...prev.filter(p => !p.active)];
     });
   };
 
@@ -396,7 +451,13 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       return false;
     }
 
-    // Safe to delete
+    // Finished matches still need this player's name, so they stay in the records as "left early"
+    if (matches.some(m => [m.teamA.player1Id, m.teamA.player2Id, m.teamB.player1Id, m.teamB.player2Id].includes(id))) {
+      setPlayers(prev => prev.map(p => p.id === id ? { ...p, active: false } : p));
+      addLog('SYSTEM', `${player.name} 선수가 먼저 갔습니다. 지금까지의 기록은 남습니다.`);
+      return true;
+    }
+
     setPlayers(prev => prev.filter(p => p.id !== id));
     addLog('SYSTEM', `${player.name} 선수를 명단에서 삭제했습니다.`);
     return true;
@@ -405,10 +466,12 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   // Past matches loaded from the sheet must not decide who plays today
   const todaysMatches = matches.filter(m => !isSheetMatch(m));
 
+  const playersHere = players.filter(p => p.active);
+
   const createNextMatch = (): boolean => {
     if (activeMatch) return false; // Already playing
 
-    const nextParams = generateNextMatch(players, todaysMatches);
+    const nextParams = generateNextMatch(playersHere, todaysMatches);
     if (!nextParams) {
       addLog('SYSTEM', '경기를 시작하려면 참가 선수가 4명 이상 필요합니다.');
       return false;
@@ -441,25 +504,44 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     return true;
   };
 
+  const toMatches = (scheduled: ReturnType<typeof generateSessionSchedule>): Match[] => scheduled.map((s, i) => ({
+    id: uuidv4(),
+    timestamp: Date.now() + i * 1000, // Slight offset
+    teamA: { player1Id: s.teamA[0], player2Id: s.teamA[1] },
+    teamB: { player1Id: s.teamB[0], player2Id: s.teamB[1] },
+    scoreA: 0,
+    scoreB: 0,
+    isFinished: false,
+    courtNumber: 1
+  }));
+
+  const leaveSchedule = (id: string): boolean => {
+    const player = players.find(p => p.id === id);
+    const plays = (m: Match) => [m.teamA.player1Id, m.teamA.player2Id, m.teamB.player1Id, m.teamB.player2Id].includes(id);
+    if (!player || (activeMatch && plays(activeMatch))) return false;
+
+    const kept = matches.filter(m => m.isFinished || m.id === activeMatch?.id);
+    const rest = playersHere.filter(p => p.id !== id);
+    const scheduled = rest.length >= 4
+      ? generateSessionSchedule(rest, kept.filter(m => !isSheetMatch(m)), matches.length - kept.length)
+      : [];
+    setMatches([...kept, ...toMatches(scheduled)]);
+    // Whoever has played stays in the records
+    setPlayers(kept.some(plays) ? players.map(p => p.id === id ? { ...p, active: false } : p) : players.filter(p => p.id !== id));
+    addLog('SYSTEM', `${player.name} 선수를 빼고 남은 경기를 다시 짰습니다.`);
+    return true;
+  };
+
   const generateSchedule = (count: number, overwrite: boolean = false) => {
     // Matches about to be replaced must not count as already scheduled
     const kept = overwrite ? todaysMatches.filter(m => m.isFinished) : todaysMatches;
-    const scheduled = generateSessionSchedule(players, kept, count);
+    const scheduled = generateSessionSchedule(playersHere, kept, count);
     if (scheduled.length === 0) {
       addLog('SYSTEM', '대진표를 만들려면 참가 선수가 4명 이상 필요합니다.');
       return;
     }
 
-    const newMatches: Match[] = scheduled.map((s, i) => ({
-      id: uuidv4(),
-      timestamp: Date.now() + i * 1000, // Slight offset
-      teamA: { player1Id: s.teamA[0], player2Id: s.teamA[1] },
-      teamB: { player1Id: s.teamB[0], player2Id: s.teamB[1] },
-      scoreA: 0,
-      scoreB: 0,
-      isFinished: false,
-      courtNumber: 1
-    }));
+    const newMatches = toMatches(scheduled);
 
     setMatches(prev => {
       let updatedMatches = prev;
@@ -524,7 +606,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   // The app can only append rows to the sheet, not correct them
   const warnIfInSheet = (matchId: string) => {
     if (mode === 'GOOGLE_SHEETS' && matchId in saved) {
-      addLog('SYSTEM', '이미 구글 시트에 저장된 경기입니다. 시트에서도 점수를 직접 고쳐 주세요.');
+      showToast('이미 구글 시트에 저장된 경기입니다. 시트에서도 직접 고치거나 지워 주세요.', 'warning', 8000);
     }
   };
 
@@ -590,6 +672,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       }
 
       addLog('SYSTEM', '경기 기록을 삭제했습니다.');
+      warnIfInSheet(matchId);
     } catch (error) {
       console.error('Failed to delete match:', error);
       addLog('SYSTEM', '⚠️ 경기를 삭제하지 못했습니다. 다시 시도해 주세요.');
@@ -609,7 +692,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
 
   const resetData = () => {
     // Only clear what this mode owns: resetting a Cloud session must not wipe guest records
-    localStorage.removeItem(mode === 'LOCAL' ? APP_STORAGE_KEY : mode === 'GOOGLE_SHEETS' ? SHEETS_DRAFT_KEY : draftKey || '');
+    if (mode === 'LOCAL') clearGuestRecords();
+    else localStorage.removeItem(mode === 'GOOGLE_SHEETS' ? SHEETS_DRAFT_KEY : draftKey || '');
     setMatches([]);
     setFeed([]);
     setSaved({});
@@ -617,7 +701,6 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setSessionDate('');
 
     // In Cloud mode, clear everything and show SessionManager
-    // In Local mode, initialize with default players
     if (mode === 'CLOUD') {
       setPlayers([]);
       setDraftKey(null);
@@ -634,22 +717,17 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     }
   };
 
-  const exportData = () => JSON.stringify({ players, matches, feed });
+  const exportData = () => JSON.stringify({
+    players, matches, feed, location: sessionLocation, date: sessionDate,
+    ...(mode === 'LOCAL' && { past: readPast() })
+  });
 
-  const importData = (json: string): boolean => {
-    try {
-      const data = JSON.parse(json);
-      if (Array.isArray(data.players) && Array.isArray(data.matches)) {
-        setPlayers(data.players);
-        setMatches(data.matches);
-        setFeed(data.feed || []);
-        addLog('SYSTEM', '기록을 가져왔습니다.');
-        return true;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return false;
+  const importData = (backup: Backup) => {
+    if (mode === 'LOCAL') localStorage.setItem(GUEST_PAST_KEY, JSON.stringify(backup.past ?? { players: [], matches: [] }));
+    applyState({ players: recalculatePlayerStats(backup.players, backup.matches), matches: backup.matches, feed: backup.feed || [] });
+    setSessionLocation(backup.location || '');
+    setSessionDate(backup.date || '');
+    addLog('SYSTEM', '기록을 가져왔습니다.');
   };
 
   const getShareableLink = () =>
@@ -683,10 +761,11 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       switchMode,
       startCloudSession,
       loadCloudSession,
-      setGoogleSheetsUrl,
-      testGoogleSheetsConnection,
-      loadGoogleSheetsData,
+      connectGoogleSheets,
       getGoogleSheetsUrl,
+      startSheetsSession,
+      startGuestSession,
+      leaveSession,
       addPlayer,
       getAllPlayers,
       updatePlayerName,
@@ -694,6 +773,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       shufflePlayers,
       togglePlayerActive,
       deletePlayer,
+      leaveSchedule,
       createNextMatch,
       generateSchedule,
       finishMatch,
@@ -723,15 +803,44 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       },
       sessionActive: draftKey !== null,
       unsavedCount: unsavedMatches.length,
-      hasSheetsDraft,
+      sheetsDraft,
       resumeSheetsDraft,
+      getAllRecords: async () => {
+        if (mode === 'LOCAL') {
+          return mergeRecords(readPast(), { players, matches: stampMatches(matches, sessionLocation, sessionDate) });
+        }
+        if (mode === 'GOOGLE_SHEETS') {
+          const service = dataService as GoogleSheetsDataService;
+          const sheet = await service.loadSession();
+          if (!sheet) return { players: [], matches: [] };
+          // The sheet knows players only by name, so give today's players the id they have here
+          const idHere = new Map<string, string>(players.map(p => [sheetPlayerId(p.name), p.id]));
+          const here = (id: string) => idHere.get(id) ?? id;
+          const team = (t: Match['teamA']) => ({ player1Id: here(t.player1Id), player2Id: here(t.player2Id) });
+          return {
+            ...mergeRecords(
+              { players: sheet.players.map(p => ({ ...p, id: here(p.id) })), matches: sheet.matches.map(m => ({ ...m, teamA: team(m.teamA), teamB: team(m.teamB) })) },
+              { players, matches: stampMatches(unsavedMatches, sessionLocation, sessionDate) }
+            ),
+            truncated: await service.isTruncated()
+          };
+        }
+        const local = matches.filter(m => m.isFinished).map(m => ({ ...m, location: m.location || sessionLocation }));
+        const server = await (dataService as SupabaseDataService).getAllRecords();
+        // Today's results that are not saved yet belong here too
+        const savedIds = new Set(server.matches.map(m => m.id));
+        const playerIds = new Set(server.players.map(p => p.id));
+        return {
+          players: [...server.players, ...players.filter(p => !playerIds.has(p.id))],
+          matches: [...server.matches, ...local.filter(m => !savedIds.has(m.id))]
+        };
+      },
       getPlayerAllTimeMatches: async (playerId: string) => {
         if (mode === 'CLOUD') {
           const service = dataService as SupabaseDataService;
           return await service.getPlayerMatches(playerId);
         }
-        // Not implemented fully for other modes, fallback to current loaded matches
-        return matches;
+        return matches; // Other modes read getAllRecords instead
       }
     }}>
       {children}

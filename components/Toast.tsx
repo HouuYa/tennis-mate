@@ -36,10 +36,8 @@ const getToastStyles = (type: ToastType) => {
 export const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useToast();
 
-  if (toasts.length === 0) return null;
-
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md pointer-events-none" role="status" aria-live="polite" aria-atomic="true">
+    <div className="fixed top-[4.25rem] left-1/2 -translate-x-1/2 z-[110] flex flex-col gap-2 w-[90%] max-w-md pointer-events-none" role="status" aria-live="polite">
       {toasts.map((toast) => {
         const styles = getToastStyles(toast.type);
         return (

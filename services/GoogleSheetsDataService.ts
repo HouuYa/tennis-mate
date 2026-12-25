@@ -4,6 +4,16 @@ import { recalculatePlayerStats } from '../utils/statsUtils';
 
 const STORAGE_KEY_WEB_APP_URL = 'tennis-mate-google-sheets-url';
 const SHEET_MATCH_PREFIX = 'gs-match-';
+const CACHE_MS = 60000;
+/** The setup script used to answer with this many rows at most */
+const OLD_SCRIPT_LIMIT = 100;
+
+/** Players in the sheet have no id of their own: the name is the identity */
+export const sheetPlayerId = (name: string) => `gs-${name.trim().toLowerCase().replace(/\s+/g, '-')}`;
+
+const cellText = (value: unknown) => String(value ?? '').trim();
+// Safari does not parse "2026-12-25 16:00"
+const cellTime = (value: unknown) => new Date(cellText(value).replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, '$1T')).getTime();
 
 /** True for a past match read from the sheet, as opposed to one played in the current session */
 export const isSheetMatch = (match: Match) => match.id.startsWith(SHEET_MATCH_PREFIX);
@@ -23,6 +33,7 @@ export const isSheetMatch = (match: Match) => match.id.startsWith(SHEET_MATCH_PR
 export class GoogleSheetsDataService implements DataService {
     type: 'GOOGLE_SHEETS' = 'GOOGLE_SHEETS';
     private webAppUrl: string | null = null;
+    private cache: { at: number; rows: Promise<any[]> } | null = null;
 
     constructor() {
         // Try to restore saved URL from localStorage
@@ -41,6 +52,7 @@ export class GoogleSheetsDataService implements DataService {
      */
     setWebAppUrl(url: string): void {
         this.webAppUrl = url;
+        this.cache = null;
         try {
             localStorage.setItem(STORAGE_KEY_WEB_APP_URL, url);
         } catch (e) {
@@ -56,15 +68,11 @@ export class GoogleSheetsDataService implements DataService {
     }
 
     /**
-     * Test connection to Google Sheets
+     * Test a web app address without replacing the one in use
      */
-    async testConnection(): Promise<boolean> {
-        if (!this.webAppUrl) {
-            throw new Error('Web App URL not configured');
-        }
-
+    async testConnection(url: string): Promise<boolean> {
         try {
-            const response = await fetch(this.webAppUrl, {
+            const response = await fetch(url, {
                 method: 'GET',
                 redirect: 'follow'
             });
@@ -90,7 +98,7 @@ export class GoogleSheetsDataService implements DataService {
 
     /**
      * Load session from Google Sheets
-     * Fetches recent 100 matches and reconstructs app state
+     * Fetches the matches in the sheet and reconstructs app state
      */
     async loadSession(): Promise<AppState | null> {
         if (!this.webAppUrl) {
@@ -98,20 +106,7 @@ export class GoogleSheetsDataService implements DataService {
         }
 
         try {
-            const response = await fetch(this.webAppUrl, {
-                method: 'GET',
-                redirect: 'follow'
-            });
-
-            if (!response.ok) {
-                throw new Error(`Failed to fetch data: HTTP ${response.status}`);
-            }
-
-            const rows = await response.json();
-
-            if (!Array.isArray(rows)) {
-                throw new Error('Invalid data format from Google Sheets');
-            }
+            const rows = await this.fetchRows();
 
             // Parse rows into matches and extract players
             const { players, matches } = this.parseRowsToAppState(rows);
@@ -127,6 +122,27 @@ export class GoogleSheetsDataService implements DataService {
         }
     }
 
+    /** True when the sheet may hold more matches than the old setup script returns */
+    async isTruncated(): Promise<boolean> {
+        return (await this.fetchRows()).length === OLD_SCRIPT_LIMIT;
+    }
+
+    // Places, players and records all need the same rows, so one download serves them all
+    private fetchRows(): Promise<any[]> {
+        if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.rows;
+        const rows = (async () => {
+            const response = await fetch(this.webAppUrl!, { method: 'GET', redirect: 'follow' });
+            if (!response.ok) throw new Error(`Failed to fetch data: HTTP ${response.status}`);
+            const data = await response.json();
+            if (!Array.isArray(data)) throw new Error('Invalid data format from Google Sheets');
+            return data;
+        })();
+        const entry = { at: Date.now(), rows };
+        this.cache = entry;
+        rows.catch(() => { if (this.cache === entry) this.cache = null; });
+        return rows;
+    }
+
     /**
      * Parse Google Sheets rows into AppState
      * Row format: [timestamp, date, duration, winner1, winner2, loser1, loser2, score, location]
@@ -140,12 +156,12 @@ export class GoogleSheetsDataService implements DataService {
                 // Row structure from PRD:
                 // A: timestamp, B: date, C: duration, D: winner1, E: winner2, F: loser1, G: loser2, H: score, I: winner_score, J: loser_score, K: location
                 // Flexible parsing:
-                const timestampStr = row[0];
-                const winner1 = row[3];
-                const winner2 = row[4];
-                const loser1 = row[5];
-                const loser2 = row[6];
-                const score = row[7];
+                const winner1 = cellText(row[3]);
+                const winner2 = cellText(row[4]);
+                const loser1 = cellText(row[5]);
+                const loser2 = cellText(row[6]);
+                const score = cellText(row[7]);
+                if (![winner1, winner2, loser1, loser2].every(Boolean)) return; // blank or incomplete row
 
                 // Handle versioning:
                 // Old format: Row length ~9 (Index 8 is location)
@@ -158,19 +174,20 @@ export class GoogleSheetsDataService implements DataService {
                     // New format
                     const winnerScoreStr = row[8];
                     const loserScoreStr = row[9];
-                    location = row[10] || '';
+                    location = cellText(row[10]);
                     winnerScoreVal = parseInt(winnerScoreStr) || 0;
                     loserScoreVal = parseInt(loserScoreStr) || 0;
                 } else {
                     // Old format
-                    location = row[8] || ''; // location was at index 8
+                    location = cellText(row[8]); // location was at index 8
                 }
 
                 // Add players to map if not exists
                 [winner1, winner2, loser1, loser2].forEach(name => {
-                    if (name && typeof name === 'string' && !playerMap.has(name)) {
-                        playerMap.set(name, {
-                            id: `gs-${name.toLowerCase().replace(/\s+/g, '-')}`,
+                    const id = sheetPlayerId(name);
+                    if (!playerMap.has(id)) {
+                        playerMap.set(id, {
+                            id,
                             name: name,
                             active: true,
                             stats: {
@@ -208,26 +225,14 @@ export class GoogleSheetsDataService implements DataService {
                     scoreB = Math.min(score1, score2);
                 }
 
-                // Parse timestamp
-                let timestamp = Date.now() - (rows.length - index) * 60000; // Default: spread backwards
-                try {
-                    if (timestampStr) {
-                        timestamp = new Date(timestampStr).getTime();
-                    }
-                } catch (e) {
-                    // Use default
-                }
+                // Column A is when the row was saved, column B is when the match was played
+                const savedAt = cellTime(row[0]);
+                const playedAt = cellTime(row[1]);
+                const timestamp = [playedAt, savedAt].find(t => !Number.isNaN(t)) ?? Date.now() - index * 60000;
 
-                const teamA = {
-                    player1Id: playerMap.get(winner1)?.id || '',
-                    player2Id: playerMap.get(winner2)?.id || ''
-                };
-                const teamB = {
-                    player1Id: playerMap.get(loser1)?.id || '',
-                    player2Id: playerMap.get(loser2)?.id || ''
-                };
+                const teamA = { player1Id: sheetPlayerId(winner1), player2Id: sheetPlayerId(winner2) };
+                const teamB = { player1Id: sheetPlayerId(loser1), player2Id: sheetPlayerId(loser2) };
 
-                // Create match object
                 // Create match object
                 const match: Match = {
                     id: `${SHEET_MATCH_PREFIX}${timestamp}-${index}`,
@@ -238,7 +243,7 @@ export class GoogleSheetsDataService implements DataService {
                     scoreB, // Loser Score
                     isFinished: true,
                     courtNumber: 1,
-                    endTime: timestamp,
+                    endTime: Number.isNaN(savedAt) ? timestamp : savedAt,
                     location: location || undefined
                 };
 
@@ -333,7 +338,9 @@ export class GoogleSheetsDataService implements DataService {
         // Actually, many scripts expect one object.
         // I'll send them one by one but in parallel to be "all at once" from UI perspective.
 
-        return Promise.allSettled(payloads.map(payload => this.postRow(payload)));
+        const results = await Promise.allSettled(payloads.map(payload => this.postRow(payload)));
+        this.cache = null;
+        return results;
     }
 
     private async postRow(payload: object): Promise<void> {
@@ -369,11 +376,8 @@ export class GoogleSheetsDataService implements DataService {
             .map(m => m.location)
             .filter((loc): loc is string => !!loc && loc.trim().length > 0);
 
-        // Return unique locations, most recent first (matches are usually parsed in order of rows?
-        // parseRowsToAppState pushes matches in order of rows.
-        // Assuming rows are chronological (newest at bottom? or user decided).
-        // Usually sheets are chronological.
-        // Reverse to get recent first.
-        return Array.from(new Set(locations.reverse())).slice(0, 20); // Limit to top 20 suggestions
+        // Return unique locations, most recent first
+        // The setup script answers newest first.
+        return Array.from(new Set(locations)).slice(0, 20); // Limit to top 20 suggestions
     }
 }

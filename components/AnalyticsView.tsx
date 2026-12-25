@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { BarChart3, Users, Swords, Trophy, Activity } from 'lucide-react';
 import { Player, Match } from '../types';
+import { Dialog } from './Dialog';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
 // Simple error boundary to prevent chart crashes from blanking the whole page
@@ -20,12 +21,20 @@ class ChartErrorBoundary extends React.Component<
     }
 }
 
-export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
-    const { players, matches, mode, getPlayerAllTimeMatches, getAllPlayers } = useApp();
-    const [myId, setMyId] = useState<string>('');
+interface AnalyticsViewProps {
+    onClose: () => void;
+    /** 순위표에서 누른 선수 */
+    initialPlayerId?: string;
+    /** 모임과 상관없이 전체 기간으로 시작 */
+    allTime?: boolean;
+}
+
+export const AnalyticsView = ({ onClose, initialPlayerId = '', allTime = false }: AnalyticsViewProps) => {
+    const { players, matches, mode, getPlayerAllTimeMatches, getAllPlayers, getAllRecords } = useApp();
+    const [myId, setMyId] = useState<string>(initialPlayerId);
     const [rivalId, setRivalId] = useState<string>('');
     const [dataSource, setDataSource] = useState<'SESSION' | 'ALL_TIME'>(
-        () => mode === 'CLOUD' && !matches.some(m => m.isFinished) ? 'ALL_TIME' : 'SESSION'
+        () => allTime || !matches.some(m => m.isFinished) ? 'ALL_TIME' : 'SESSION'
     );
     const [allTimeMatches, setAllTimeMatches] = useState<Match[]>([]);
     const [allTimePlayers, setAllTimePlayers] = useState<Player[]>([]);
@@ -38,6 +47,8 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     getPlayerAllTimeMatchesRef.current = getPlayerAllTimeMatches;
     const getAllPlayersRef = React.useRef(getAllPlayers);
     getAllPlayersRef.current = getAllPlayers;
+    const getAllRecordsRef = React.useRef(getAllRecords);
+    getAllRecordsRef.current = getAllRecords;
     const allTimePlayersFetchedRef = React.useRef(false);
 
     // Fetch All-Time data when myId and dataSource changes (with cleanup to prevent stale updates)
@@ -75,11 +86,31 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
             };
             fetchData();
             return () => { cancelled = true; };
-        } else {
+        } else if (mode === 'CLOUD' || dataSource !== 'ALL_TIME') {
             // Reset loading flag when switching away from ALL_TIME
             setIsLoadingAllTime(false);
         }
     }, [dataSource, myId, mode, retryCount]);
+
+    // This phone and Google Sheets hand over every record at once
+    React.useEffect(() => {
+        if (dataSource !== 'ALL_TIME' || mode === 'CLOUD') return;
+        let cancelled = false;
+        setIsLoadingAllTime(true);
+        setLoadFailed(false);
+        getAllRecordsRef.current()
+            .then(records => {
+                if (cancelled) return;
+                setAllTimeMatches(records.matches);
+                setAllTimePlayers(records.players);
+            })
+            .catch(error => {
+                console.error('[Analytics] Failed to load records', error);
+                if (!cancelled) setLoadFailed(true);
+            })
+            .finally(() => { if (!cancelled) setIsLoadingAllTime(false); });
+        return () => { cancelled = true; };
+    }, [dataSource, mode, retryCount]);
 
     // Initial load for all players if ALL_TIME is selected but no myId yet
     React.useEffect(() => {
@@ -122,11 +153,11 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     const allTimeRecentMatches = useMemo(() => {
         // Results of today's session that are not saved yet belong to the all-time record too
         const onServer = new Set(allTimeMatches.map(m => m.id));
-        return [...allTimeMatches, ...matches.filter(m => !onServer.has(m.id))]
+        return [...allTimeMatches, ...(mode === 'CLOUD' ? matches.filter(m => !onServer.has(m.id)) : [])]
             .filter(m => m.isFinished && m.teamA && m.teamB)
             .sort((a, b) => b.timestamp - a.timestamp)
             .slice(0, 1000);
-    }, [allTimeMatches, matches]);
+    }, [allTimeMatches, matches, mode]);
 
     const recentMatches = dataSource === 'ALL_TIME' ? allTimeRecentMatches : sessionRecentMatches;
 
@@ -288,7 +319,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     }, [myStats, rivalId]);
 
     return (
-        <div className="fixed inset-0 !mt-0 bg-surface z-50 flex flex-col">
+        <Dialog label="선수별 분석" onClose={onClose} className="bg-surface flex flex-col">
             {/* Header - Fixed at top */}
             <div className="flex-none bg-surface p-4 flex items-center justify-between border-b border-line">
                 <h2 className="text-xl font-bold text-ink flex items-center gap-2">
@@ -311,19 +342,21 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                 <div className="max-w-md mx-auto p-4 pb-24 space-y-6">
                     {/* Data Source Toggle & Me Selector */}
                     <div className="bg-surface p-4 rounded-xl border border-line space-y-4">
-                        {mode === 'CLOUD' && (
+                        {matches.length > 0 && (
                             <div>
                                 <label className="text-xs font-bold text-ink-mute block mb-2">분석할 기록</label>
                                 <div className="flex bg-surface rounded-lg p-1 border border-line">
                                     <button
                                         onClick={() => setDataSource('SESSION')}
-                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'SESSION' ? 'bg-court-tint text-court' : 'text-ink-mute hover:text-ink-soft'}`}
+                                        aria-pressed={dataSource === 'SESSION'}
+                                        className={`flex-1 text-sm h-11 rounded-md font-semibold transition-colors ${dataSource === 'SESSION' ? 'bg-court-tint text-court' : 'text-ink-mute hover:text-ink-soft'}`}
                                     >
                                         이번 모임
                                     </button>
                                     <button
                                         onClick={() => setDataSource('ALL_TIME')}
-                                        className={`flex-1 text-sm py-2 rounded-md font-semibold transition-colors ${dataSource === 'ALL_TIME' ? 'bg-court-tint text-court' : 'text-ink-mute hover:text-ink-soft'}`}
+                                        aria-pressed={dataSource === 'ALL_TIME'}
+                                        className={`flex-1 text-sm h-11 rounded-md font-semibold transition-colors ${dataSource === 'ALL_TIME' ? 'bg-court-tint text-court' : 'text-ink-mute hover:text-ink-soft'}`}
                                     >
                                         전체 기간
                                     </button>
@@ -478,7 +511,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                     value={rivalId}
                                     aria-label="상대 선수"
                                     onChange={(e) => setRivalId(e.target.value)}
-                                    className="w-full bg-surface text-ink p-2 rounded-lg border border-line outline-none text-base mb-4"
+                                    className="w-full bg-surface text-ink p-3 rounded-lg border border-line outline-none text-base mb-4"
                                 >
                                     <option value="">{opponents.length ? '상대 선수를 선택하세요' : '맞붙은 상대가 없습니다'}</option>
                                     {opponents.map(p => (
@@ -522,7 +555,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                     )}
                 </div>
             </div>
-        </div>
+        </Dialog>
     );
 };
 

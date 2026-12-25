@@ -126,7 +126,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
     return (
         <div className={`space-y-2 ${className}`}>
-            <label className="text-xs font-bold text-ink-mute">장소</label>
+            <span className="block text-sm font-bold text-ink-soft">장소</span>
             <div className="flex items-center gap-2 bg-surface px-3 rounded-lg border border-line focus-within:border-court transition-colors">
                 <MapPin size={16} className="text-court" />
                 <input
@@ -138,6 +138,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                     className="bg-transparent py-3 text-ink placeholder-ink-mute text-base w-full min-w-0 outline-none"
                 />
                 <button
+                    type="button"
                     onClick={handleGetLocation}
                     disabled={gettingLocation}
                     className="w-11 h-11 -mr-2 my-0.5 shrink-0 flex items-center justify-center rounded-lg bg-sunken hover:bg-line transition-colors disabled:opacity-50"

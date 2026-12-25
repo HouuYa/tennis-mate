@@ -2,6 +2,7 @@ import { DataService } from './DataService';
 import { AppState, Player, Match, FeedMessage, SessionSummary } from '../types';
 import { APP_STORAGE_KEY } from '../constants';
 import { recalculatePlayerStats } from '../utils/statsUtils';
+import { readPast } from '../utils/guestRecords';
 
 export class LocalDataService implements DataService {
     type: 'LOCAL' = 'LOCAL';
@@ -34,7 +35,7 @@ export class LocalDataService implements DataService {
     }
 
     async getAllPlayers(): Promise<Player[]> {
-        return [];
+        return readPast().players;
     }
 
 
