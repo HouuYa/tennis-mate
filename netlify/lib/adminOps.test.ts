@@ -56,17 +56,28 @@ describe('admin-ops auth', () => {
 describe('runAdminOp', () => {
     it('merge moves only the matches of the removed player, then deletes that player', async () => {
         const team = (a: string, b: string) => ({ player1Id: a, player2Id: b });
-        rows = (method, url) => method === 'GET' && url.includes('/matches')
+        rows = (method, url) => url.includes('/session_players') ? [{ session_id: 's1' }, { session_id: 's2' }]
+            : method === 'GET' && url.includes('/matches')
             ? [{ id: 'm1', team_a: team('old', 'b'), team_b: team('c', 'd') }, { id: 'm2', team_a: team('a', 'b'), team_b: team('c', 'd') }]
             : [{ id: 'x' }];
         await runAdminOp(db, { type: 'merge', keepId: 'keep', removeId: 'old' });
 
         const writes = calls.filter(c => c.method !== 'GET');
-        expect(writes).toHaveLength(2);
+        expect(writes).toHaveLength(3);
         expect(writes[0]).toMatchObject({ method: 'PATCH', body: { team_a: team('keep', 'b'), team_b: team('c', 'd') } });
         expect(writes[0].url).toContain('id=eq.m1');
-        expect(writes[1]).toMatchObject({ method: 'DELETE' });
-        expect(writes[1].url).toContain('players?id=eq.old');
+        // 모임 참가 기록도 남길 선수에게 옮긴 뒤에 삭제한다
+        expect(writes[1]).toMatchObject({ method: 'POST', body: [{ session_id: 's1', player_id: 'keep' }, { session_id: 's2', player_id: 'keep' }] });
+        expect(writes[1].url).toContain('session_players');
+        expect(writes[2]).toMatchObject({ method: 'DELETE' });
+        expect(writes[2].url).toContain('players?id=eq.old');
+    });
+
+    it('merge refuses two players who appear in the same match', async () => {
+        const team = (a: string, b: string) => ({ player1Id: a, player2Id: b });
+        rows = (_, url) => url.includes('/matches') ? [{ id: 'm1', team_a: team('old', 'b'), team_b: team('keep', 'd') }] : [{ id: 'x' }];
+        await expect(runAdminOp(db, { type: 'merge', keepId: 'keep', removeId: 'old' })).rejects.toThrow('같은 경기');
+        expect(calls.every(c => c.method === 'GET')).toBe(true);
     });
 
     it('merge changes nothing when the player to keep does not exist', async () => {

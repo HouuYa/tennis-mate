@@ -7,28 +7,28 @@ const getToastStyles = (type: ToastType) => {
   switch (type) {
     case 'success':
       return {
-        bg: 'bg-green-900/95 border-green-500',
-        icon: <CheckCircle size={18} className="text-green-400" />,
-        text: 'text-green-100'
+        bg: 'bg-court-tint border-court/30',
+        icon: <CheckCircle size={18} className="text-court" />,
+        text: 'text-ink'
       };
     case 'error':
       return {
-        bg: 'bg-red-900/95 border-red-500',
-        icon: <XCircle size={18} className="text-red-400" />,
-        text: 'text-red-100'
+        bg: 'bg-danger-tint border-danger/30',
+        icon: <XCircle size={18} className="text-danger" />,
+        text: 'text-ink'
       };
     case 'warning':
       return {
-        bg: 'bg-amber-900/95 border-amber-500',
-        icon: <AlertTriangle size={18} className="text-amber-400" />,
-        text: 'text-amber-100'
+        bg: 'bg-warn-tint border-warn/30',
+        icon: <AlertTriangle size={18} className="text-warn" />,
+        text: 'text-ink'
       };
     case 'info':
     default:
       return {
-        bg: 'bg-slate-800/95 border-slate-600',
-        icon: <Info size={18} className="text-blue-400" />,
-        text: 'text-slate-100'
+        bg: 'bg-surface border-line-strong',
+        icon: <Info size={18} className="text-info" />,
+        text: 'text-ink'
       };
   }
 };
@@ -45,14 +45,14 @@ export const ToastContainer: React.FC = () => {
         return (
           <div
             key={toast.id}
-            className={`${styles.bg} ${styles.text} border rounded-xl px-4 py-3 shadow-lg backdrop-blur-sm flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-300 pointer-events-auto`}
+            className={`${styles.bg} ${styles.text} border rounded-xl px-4 py-3 shadow-[0_8px_24px_-12px_rgba(36,34,30,0.35)] flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-300 pointer-events-auto`}
           >
             <span className="mt-0.5 shrink-0">{styles.icon}</span>
             <p className="flex-1 text-sm leading-relaxed">{toast.message}</p>
             <button
               onClick={() => removeToast(toast.id)}
               aria-label="알림 닫기"
-              className="shrink-0 p-3 -m-2 hover:bg-white/10 rounded transition-colors"
+              className="shrink-0 p-3 -m-2 hover:bg-ink/5 rounded transition-colors"
             >
               <X size={16} className="opacity-60" />
             </button>

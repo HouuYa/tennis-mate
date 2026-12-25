@@ -92,7 +92,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
 
   const handleTest = async () => {
     if (!apiKey.trim()) {
-      showToast('Please enter an API key', 'warning');
+      showToast('API 키를 입력해 주세요', 'warning');
       return;
     }
 
@@ -106,7 +106,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
     setIsValid(result.valid);
 
     if (result.valid) {
-      showToast('✅ API key is valid!', 'success');
+      showToast('API 키를 확인했습니다', 'success');
       setErrorMessage('');
       saveApiKey(apiKey.trim());
       setHasStoredKey(true);
@@ -125,8 +125,8 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
       }
     } else {
       // Show simple toast, detailed error below
-      showToast('API key validation failed', 'error');
-      setErrorMessage(result.error || 'Invalid API key');
+      showToast('API 키를 확인하지 못했습니다', 'error');
+      setErrorMessage(result.error || '올바르지 않은 API 키입니다');
     }
   };
 
@@ -138,7 +138,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
     setHasStoredKey(false);
     setDynamicModels([]);
     onKeyUpdate?.(false);
-    showToast('API key removed', 'info');
+    showToast('API 키를 지웠습니다', 'info');
   };
 
   const handleModelChange = (value: string) => {
@@ -166,12 +166,16 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
             type={showKey ? 'text' : 'password'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="AIza...your_api_key_here"
-            className="w-full bg-slate-900/50 border border-slate-700 rounded-lg px-3 py-2 pr-10 text-white text-sm focus:border-blue-500 outline-none font-mono"
+            aria-label="Gemini API 키"
+            autoComplete="off"
+            placeholder="AIza로 시작하는 키"
+            className="w-full bg-surface border border-line rounded-lg h-11 px-3 pr-12 text-ink text-base focus:border-info outline-none font-mono"
           />
           <button
+            type="button"
             onClick={() => setShowKey(!showKey)}
-            className="absolute right-2 top-2 text-slate-500 hover:text-white"
+            aria-label={showKey ? '키 숨기기' : '키 보기'}
+            className="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-ink-mute hover:text-ink"
           >
             {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
@@ -180,21 +184,21 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
         <button
           onClick={handleTest}
           disabled={testing || !apiKey.trim()}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+          className="w-full bg-info hover:bg-info/90 text-white font-medium h-11 rounded-lg text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
         >
           {testing ? (
             <>
-              <Loader2 size={14} className="animate-spin" /> Testing...
+              <Loader2 size={14} className="animate-spin" /> 확인 중...
             </>
           ) : (
             <>
-              <Check size={14} /> Test & Save
+              <Check size={14} /> 확인하고 저장
             </>
           )}
         </button>
 
         {isValid === false && errorMessage && (
-          <div className="text-xs text-red-400 bg-red-900/20 p-2 rounded border border-red-700/50">
+          <div role="alert" className="text-sm text-danger bg-danger-tint p-2 rounded border border-danger/30">
             {errorMessage}
           </div>
         )}
@@ -204,14 +208,14 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
 
   if (compact) {
     return (
-      <div className="bg-slate-800/50 p-4 rounded-lg border border-slate-700 space-y-3">
+      <div className="bg-surface p-4 rounded-lg border border-line space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Key size={16} className="text-indigo-400" />
-            <span className="text-sm font-medium text-slate-300">Gemini API Key</span>
+            <Key size={16} className="text-court" />
+            <span className="text-sm font-medium text-ink-soft">Gemini API 키</span>
             {isValid && (
-              <span className="text-xs bg-green-900/30 text-green-400 px-2 py-0.5 rounded-full border border-green-700/50">
-                Connected
+              <span className="text-xs bg-court-tint text-court px-2 py-0.5 rounded-full border border-court/30">
+                연결됨
               </span>
             )}
           </div>
@@ -219,9 +223,9 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
             href={getGeminiApiKeyUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-blue-400 hover:underline flex items-center gap-1"
+            className="h-11 text-xs text-info hover:underline flex items-center gap-1"
           >
-            Get API Key <ExternalLink size={12} />
+            무료 키 발급 <ExternalLink size={12} />
           </a>
         </div>
 
@@ -230,12 +234,16 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
             type={showKey ? 'text' : 'password'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="AIza...your_api_key_here"
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-20 text-white text-xs focus:border-indigo-500 outline-none font-mono"
+            aria-label="Gemini API 키"
+            autoComplete="off"
+            placeholder="AIza로 시작하는 키"
+            className="w-full bg-surface border border-line rounded-lg h-11 px-3 pr-12 text-ink text-base focus:border-court outline-none font-mono"
           />
           <button
+            type="button"
             onClick={() => setShowKey(!showKey)}
-            className="absolute right-2 top-2 text-slate-500 hover:text-white"
+            aria-label={showKey ? '키 숨기기' : '키 보기'}
+            className="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-ink-mute hover:text-ink"
           >
             {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
@@ -245,10 +253,11 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
         {hasStoredKey && (
           <div className="relative">
             <select
+              aria-label="AI 모델"
               value={selectedModel}
               onChange={(e) => handleModelChange(e.target.value)}
               disabled={loadingModels}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-8 text-white text-xs focus:border-indigo-500 outline-none appearance-none disabled:opacity-60"
+              className="w-full bg-surface border border-line rounded-lg h-11 px-3 pr-8 text-ink text-base focus:border-court outline-none appearance-none disabled:opacity-60"
             >
               {loadingModels ? (
                 <option value="">모델 목록 불러오는 중...</option>
@@ -260,7 +269,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
                 ))
               )}
             </select>
-            <ChevronDown size={14} className="absolute right-2 top-2.5 text-slate-500 pointer-events-none" />
+            <ChevronDown size={14} className="absolute right-2 top-[15px] text-ink-mute pointer-events-none" />
           </div>
         )}
 
@@ -268,28 +277,28 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
           <button
             onClick={handleTest}
             disabled={testing || !apiKey.trim()}
-            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-xs flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+            className="flex-1 bg-court hover:bg-court/90 text-white font-medium h-11 rounded-lg text-sm flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
           >
             {testing ? (
               <>
-                <Loader2 size={14} className="animate-spin" /> Testing...
+                <Loader2 size={14} className="animate-spin" /> 확인 중...
               </>
             ) : (
-              <>Test & Save</>
+              <>확인하고 저장</>
             )}
           </button>
           {hasStoredKey && (
             <button
               onClick={handleClear}
-              className="px-3 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-lg text-xs transition-colors"
+              className="px-4 h-11 bg-sunken hover:bg-line text-ink rounded-lg text-sm transition-colors"
             >
-              Clear
+              지우기
             </button>
           )}
         </div>
 
         {isValid === false && errorMessage && (
-          <div className="text-xs text-red-400 bg-red-900/20 p-3 rounded-lg border border-red-700/50">
+          <div role="alert" className="text-sm text-danger bg-danger-tint p-3 rounded-lg border border-danger/30">
             {errorMessage}
           </div>
         )}
@@ -303,33 +312,33 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in"
+      className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4 animate-in fade-in"
     >
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-6 animate-in slide-in-from-bottom-4">
+      <div role="dialog" aria-modal="true" aria-label="Gemini API 키 설정" className="max-h-[90vh] overflow-y-auto bg-surface border border-line rounded-2xl max-w-md w-full p-6 space-y-6 animate-in slide-in-from-bottom-4">
 
         {/* ── STEP 1: API Key Entry ── */}
         {step === 'key' && (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-indigo-300 flex items-center gap-2">
-                <Key size={20} /> Gemini API Key
+              <h2 className="text-xl font-bold text-court flex items-center gap-2">
+                <Key size={20} /> Gemini API 키
               </h2>
               {onClose && (
-                <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors">
+                <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-3 flex items-center justify-center text-ink-mute hover:text-ink transition-colors">
                   <X size={20} />
                 </button>
               )}
             </div>
 
             <div className="space-y-3">
-              <p className="text-sm text-slate-400">
-                AI Coach를 사용하려면 Gemini API 키가 필요합니다. Google AI Studio에서 무료로 받으세요.
+              <p className="text-sm text-ink-mute">
+                AI 코치를 쓰려면 Gemini API 키가 필요합니다. Google AI Studio에서 무료로 받으세요.
               </p>
               <a
                 href={getGeminiApiKeyUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-blue-400 hover:underline"
+                className="inline-flex h-11 items-center gap-1 text-sm text-info hover:underline"
               >
                 무료 API 키 발급 <ExternalLink size={14} />
               </a>
@@ -340,19 +349,23 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleTest()}
-                  placeholder="AIza...your_api_key_here"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 pr-12 text-white text-sm focus:border-indigo-500 outline-none font-mono"
+                  aria-label="Gemini API 키"
+            autoComplete="off"
+            placeholder="AIza로 시작하는 키"
+                  className="w-full bg-surface border border-line rounded-lg h-12 px-4 pr-12 text-ink text-base focus:border-court outline-none font-mono"
                 />
                 <button
+                  type="button"
                   onClick={() => setShowKey(!showKey)}
-                  className="absolute right-3 top-3.5 text-slate-500 hover:text-white"
+                  aria-label={showKey ? '키 숨기기' : '키 보기'}
+                  className="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-ink-mute hover:text-ink"
                 >
                   {showKey ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
 
               {isValid === false && errorMessage && (
-                <div className="text-red-400 text-sm bg-red-900/20 p-3 rounded-lg border border-red-700/50 whitespace-pre-line">
+                <div role="alert" className="text-danger text-sm bg-danger-tint p-3 rounded-lg border border-danger/30 whitespace-pre-line">
                   {errorMessage}
                 </div>
               )}
@@ -362,27 +375,27 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
               <button
                 onClick={handleTest}
                 disabled={testing || !apiKey.trim()}
-                className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+                className="flex-1 bg-court hover:bg-court/90 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
               >
                 {testing ? (
-                  <><Loader2 size={18} className="animate-spin" /> 검증 중...</>
+                  <><Loader2 size={18} className="animate-spin" /> 확인 중...</>
                 ) : (
-                  <><Check size={18} /> 검증 후 다음 →</>
+                  <><Check size={18} /> 확인하고 다음</>
                 )}
               </button>
               {hasStoredKey && (
                 <button
                   onClick={handleClear}
-                  className="px-5 bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium rounded-xl transition-colors"
+                  className="px-5 bg-sunken hover:bg-line text-ink-soft font-medium rounded-xl transition-colors"
                 >
-                  초기화
+                  지우기
                 </button>
               )}
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <p className="text-xs text-slate-500">
-                💡 API 키는 브라우저에만 저장되며 서버로 전송되지 않습니다.
+            <div className="pt-4 border-t border-line">
+              <p className="text-xs text-ink-mute">
+                API 키는 이 브라우저에만 저장됩니다. 규정 질문을 할 때는 답변을 만들기 위해 서버를 거쳐 Google로 전달됩니다.
               </p>
             </div>
           </>
@@ -392,11 +405,11 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
         {step === 'model' && (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-indigo-300 flex items-center gap-2">
+              <h2 className="text-xl font-bold text-court flex items-center gap-2">
                 <Sparkles size={20} /> AI 모델 선택
               </h2>
               {onClose && (
-                <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors">
+                <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-3 flex items-center justify-center text-ink-mute hover:text-ink transition-colors">
                   <X size={20} />
                 </button>
               )}
@@ -404,7 +417,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
 
             <div className="space-y-4">
               {/* API key verified badge */}
-              <div className="flex items-center gap-2 text-green-400 text-sm bg-green-900/20 p-3 rounded-lg border border-green-700/50">
+              <div className="flex items-center gap-2 text-court text-sm bg-court-tint p-3 rounded-lg border border-court/30">
                 <Check size={16} />
                 <span>API 키 인증 완료</span>
               </div>
@@ -412,19 +425,20 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
               {/* Model selector */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="block text-sm font-medium text-slate-300">사용할 모델을 선택하세요</label>
+                  <label htmlFor="gemini-model" className="block text-sm font-medium text-ink-soft">사용할 모델을 선택하세요</label>
                   {loadingModels && (
-                    <span className="text-xs text-slate-500 flex items-center gap-1">
+                    <span className="text-xs text-ink-mute flex items-center gap-1">
                       <Loader2 size={12} className="animate-spin" /> 불러오는 중...
                     </span>
                   )}
                 </div>
                 <div className="relative">
                   <select
+                    id="gemini-model"
                     value={selectedModel}
                     onChange={(e) => handleModelChange(e.target.value)}
                     disabled={loadingModels}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 pr-10 text-white text-sm focus:border-indigo-500 outline-none appearance-none disabled:opacity-60"
+                    className="w-full bg-surface border border-line rounded-lg h-12 px-4 pr-10 text-ink text-base focus:border-court outline-none appearance-none disabled:opacity-60"
                   >
                     {loadingModels ? (
                       <option value="">모델 목록 불러오는 중...</option>
@@ -436,11 +450,11 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
                       ))
                     )}
                   </select>
-                  <ChevronDown size={16} className="absolute right-3 top-3.5 text-slate-500 pointer-events-none" />
+                  <ChevronDown size={16} className="absolute right-3 top-4 text-ink-mute pointer-events-none" />
                 </div>
                 {!loadingModels && dynamicModels.length > 0 && (
-                  <p className="text-xs text-slate-500 mt-1.5">
-                    ✨ 실시간으로 {dynamicModels.length}개 모델을 불러왔습니다.
+                  <p className="text-xs text-ink-mute mt-1.5">
+                    사용 가능한 모델 {dynamicModels.length}개를 불러왔습니다.
                   </p>
                 )}
               </div>
@@ -450,21 +464,21 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
               {/* Back to key step */}
               <button
                 onClick={() => setStep('key')}
-                className="flex items-center gap-1 px-4 bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium rounded-xl transition-colors text-sm"
+                className="flex items-center gap-1 px-4 bg-sunken hover:bg-line text-ink-soft font-medium rounded-xl transition-colors text-sm"
               >
                 <ChevronLeft size={16} /> 키 변경
               </button>
               <button
                 onClick={handleSaveModel}
-                className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
+                className="flex-1 bg-court hover:bg-court/90 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
               >
                 <Check size={18} /> 저장 후 시작
               </button>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <p className="text-xs text-slate-500">
-                💡 모델은 언제든지 채팅 화면에서 변경할 수 있습니다.
+            <div className="pt-4 border-t border-line">
+              <p className="text-xs text-ink-mute">
+                모델은 언제든지 채팅 화면에서 변경할 수 있습니다.
               </p>
             </div>
           </>

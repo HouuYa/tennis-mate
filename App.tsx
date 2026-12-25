@@ -8,8 +8,9 @@ import { StatsView } from './components/StatsView';
 import { LiveFeed } from './components/LiveFeed';
 import { ToastContainer } from './components/Toast';
 import { Tab } from './types';
-import { Shield } from 'lucide-react';
+import { ChevronDown, Shield } from 'lucide-react';
 import { useApp } from './context/AppContext';
+import { Wordmark } from './components/Wordmark';
 import { ModeSelection } from './components/ModeSelection';
 import { CloudSessionManager } from './components/CloudSessionManager';
 import { GoogleSheetsSessionManager } from './components/GoogleSheetsSessionManager';
@@ -22,7 +23,8 @@ const SHEETS_SESSION_READY_KEY = 'tennis-mate-sheets-session-ready';
 
 const MainLayout = () => {
   const { mode, players, matches, exitMode, sessionActive, unsavedCount } = useApp();
-  const [activeTab, setActiveTab] = useState<Tab>(Tab.PLAYERS);
+  // Reopening the app during play goes straight to the match in progress
+  const [activeTab, setActiveTab] = useState<Tab>(() => matches.some(m => !m.isFinished) ? Tab.MATCHES : Tab.PLAYERS);
   const [guestSessionReady, setGuestSessionReady] = useState<boolean>(() => {
     return localStorage.getItem(GUEST_SESSION_READY_KEY) === 'true';
   });
@@ -109,34 +111,29 @@ const MainLayout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-tennis-green selection:text-slate-900">
-      <header className="p-4 flex items-center justify-center bg-slate-900 shadow-md border-b border-slate-800 sticky top-0 z-10">
-        {mode === 'CLOUD' && (
-          <button
-            onClick={() => setActiveTab(Tab.ADMIN)}
-            className={`absolute left-3 min-h-[40px] flex items-center gap-1 text-xs font-bold px-2 rounded border transition-colors ${
-              activeTab === Tab.ADMIN
-                ? 'text-tennis-green border-tennis-green'
-                : 'text-slate-400 border-slate-700 hover:text-white hover:border-slate-500'
-            }`}
-            title="관리자"
-          >
-            <Shield size={14} /> 관리
-          </button>
-        )}
-        <h1 className="text-xl font-black italic tracking-tighter text-tennis-green flex items-center gap-2">
-          <span className="w-3 h-3 bg-tennis-green rounded-full animate-pulse"></span>
-          TENNIS MATE
-        </h1>
-        {mode && (
-          <button
-            onClick={handleSwitchMode}
-            aria-label="저장 방식 바꾸기"
-            className="absolute right-3 min-h-[40px] text-xs font-bold text-slate-400 hover:text-white border border-slate-700 rounded px-2"
-          >
-            {mode === 'LOCAL' ? '이 폰' : mode === 'GOOGLE_SHEETS' ? '내 시트' : '모임'} 모드
-          </button>
-        )}
+    <div className="min-h-screen bg-paper text-ink font-sans selection:bg-court selection:text-white">
+      <header className="bg-surface border-b border-line sticky top-0 z-30">
+        <div className="max-w-md mx-auto h-14 px-4 flex items-center justify-between gap-2">
+          <Wordmark />
+          <div className="flex items-center gap-1 -mr-2">
+            {mode === 'CLOUD' && (
+              <button
+                onClick={() => setActiveTab(Tab.ADMIN)}
+                className={`h-11 px-2.5 flex items-center gap-1 text-sm rounded-lg transition-colors hover:bg-sunken ${activeTab === Tab.ADMIN ? 'text-court font-bold' : 'text-ink-soft'}`}
+              >
+                <Shield size={15} /> 관리
+              </button>
+            )}
+            <button
+              onClick={handleSwitchMode}
+              aria-label="저장 방식 바꾸기"
+              className="h-11 px-2.5 flex items-center gap-1 text-sm text-ink-soft rounded-lg transition-colors hover:bg-sunken"
+            >
+              {mode === 'LOCAL' ? '이 폰에 저장' : mode === 'GOOGLE_SHEETS' ? '내 시트' : '모임 기록'}
+              <ChevronDown size={15} />
+            </button>
+          </div>
+        </div>
       </header>
 
       <main className="max-w-md mx-auto p-4 h-full">
@@ -149,10 +146,9 @@ const MainLayout = () => {
 
       <BottomNav activeTab={activeTab} setTab={setActiveTab} />
 
-      {/* Cloud Session Manager Modal */}
+      {/* Cloud Session Manager (full page) */}
       {showCloudSessionManager && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-800 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-40 bg-paper overflow-y-auto">
             <CloudSessionManager
               onSessionReady={handleCloudSessionReady}
               onAdminClick={() => {
@@ -164,22 +160,19 @@ const MainLayout = () => {
                 setActiveTab(Tab.ADMIN);
               }}
             />
-          </div>
         </div>
       )}
 
-      {/* Google Sheets Session Manager Modal */}
+      {/* Google Sheets Session Manager (full page) */}
       {showGoogleSheetsSessionManager && <GoogleSheetsSessionManager onSessionReady={handleSheetsSessionReady} />}
 
-      {/* Guest Session Manager Modal */}
+      {/* Guest Session Manager (full page) */}
       {showGuestSessionManager && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-800 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-40 bg-paper overflow-y-auto">
             <GuestSessionManager
               onSessionReady={handleGuestSessionReady}
               isExistingSession={hasExistingGuestData}
             />
-          </div>
         </div>
       )}
     </div>

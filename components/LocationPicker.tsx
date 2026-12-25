@@ -126,25 +126,25 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
     return (
         <div className={`space-y-2 ${className}`}>
-            <label className="text-xs font-bold text-slate-400">장소</label>
-            <div className="flex items-center gap-2 bg-slate-800 px-3 rounded-lg border border-slate-700 focus-within:border-tennis-green transition-colors">
-                <MapPin size={16} className="text-tennis-green" />
+            <label className="text-xs font-bold text-ink-mute">장소</label>
+            <div className="flex items-center gap-2 bg-surface px-3 rounded-lg border border-line focus-within:border-court transition-colors">
+                <MapPin size={16} className="text-court" />
                 <input
                     type="text"
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
                     placeholder="예: 올림픽공원"
                     aria-label="장소"
-                    className="bg-transparent py-3 text-white placeholder-slate-400 text-base w-full min-w-0 outline-none"
+                    className="bg-transparent py-3 text-ink placeholder-ink-mute text-base w-full min-w-0 outline-none"
                 />
                 <button
                     onClick={handleGetLocation}
                     disabled={gettingLocation}
-                    className="p-3 rounded-lg bg-slate-700 hover:bg-slate-600 transition-colors disabled:opacity-50"
+                    className="w-11 h-11 -mr-2 my-0.5 shrink-0 flex items-center justify-center rounded-lg bg-sunken hover:bg-line transition-colors disabled:opacity-50"
                     title="현재 위치 사용"
                     aria-label="현재 위치 사용"
                 >
-                    {gettingLocation ? <Loader2 size={16} className="animate-spin text-tennis-green" /> : <Locate size={16} className="text-tennis-green" />}
+                    {gettingLocation ? <Loader2 size={16} className="animate-spin text-court" /> : <Locate size={16} className="text-court" />}
                 </button>
             </div>
 
@@ -158,7 +158,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                         }}
                         value={allSuggestions.includes(value) ? value : ""}
                         aria-label="이전 장소에서 선택"
-                        className="w-full bg-slate-800 text-slate-300 p-2 text-base rounded-lg border border-slate-700 outline-none focus:border-tennis-green transition-colors"
+                        className="w-full bg-surface text-ink-soft h-11 px-3 text-base rounded-lg border border-line outline-none focus:border-court transition-colors"
                     >
                         <option value="" disabled>이전 장소에서 선택</option>
                         {allSuggestions.map((loc, idx) => (

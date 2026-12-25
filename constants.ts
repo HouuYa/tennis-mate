@@ -7,6 +7,8 @@ Focus on identifying:
 1. MVPs based on win rate and game difference.
 2. Interesting pairings (who plays well together).
 3. Suggestions for improvement or balanced teams.
+Use only the data provided; if there are too few matches to judge, say so.
+Always answer in Korean, in plain text without markdown symbols.
 Keep the tone encouraging, fun, and concise (under 3 sentences per section).
 `;
 

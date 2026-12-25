@@ -61,12 +61,10 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const suggestedQuestions = [
-    { text: 'What is a let in tennis?', emoji: '🎾' },
-    { text: '테니스 서브 규칙은?', emoji: '🏓' },
-    { text: 'What is a foot fault?', emoji: '👟' },
-    { text: '타이브레이크 규칙 설명해줘', emoji: '📋' },
-    { text: 'How does the scoring system work?', emoji: '📊' },
-    { text: '복식 리시버 순서는?', emoji: '👥' },
+    '서브할 때 발이 선을 밟으면 어떻게 되나요?',
+    '타이브레이크는 어떻게 진행하나요?',
+    '복식에서 리턴 순서를 바꿀 수 있나요?',
+    '렛은 언제 선언하나요?',
   ];
 
   // Check rule data availability on mount
@@ -101,15 +99,15 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
   // Handle ESC key to close modal
   useEscapeKey(onClose);
 
-  const handleAskQuestion = async () => {
-    if (!question.trim()) {
+  const handleAskQuestion = async (text = question) => {
+    if (!text.trim()) {
       return;
     }
 
     const userMessage: ChatMessage = {
       id: uuidv4(),
       role: 'user',
-      content: question.trim(),
+      content: text.trim(),
       timestamp: new Date(),
     };
 
@@ -119,7 +117,7 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
 
     try {
       // Detect language from question
-      const isKorean = /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(question);
+      const isKorean = /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(text);
       const language = isKorean ? 'ko' : 'en';
 
       // Call Edge Function
@@ -144,7 +142,7 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            question: question.trim(),
+            question: text.trim(),
             gemini_api_key: apiKey,
             model: model,
             match_count: 5,
@@ -164,7 +162,7 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
       const assistantMessage: ChatMessage = {
         id: uuidv4(),
         role: 'assistant',
-        content: data.answer || 'No answer generated.',
+        content: data.answer || '답변이 비어 있습니다. 다시 물어봐 주세요.',
         timestamp: new Date(),
         sources: data.sources?.slice(0, 3).map((m: { rule_id: string; source_file: string; similarity: number }) => ({
           rule_id: m.rule_id,
@@ -193,16 +191,16 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
 
       if (isQuotaError) {
         errorType = 'quota';
-        toastMessage = 'API quota exceeded. Please change key or switch model.';
+        toastMessage = '사용 한도를 넘었습니다. 모델이나 키를 바꿔 주세요.';
       } else if (isInvalidKey) {
         errorType = 'invalid_key';
-        toastMessage = 'Invalid API key. Please check your settings.';
+        toastMessage = 'API 키가 맞지 않습니다. 키를 확인해 주세요.';
       } else if (errorText.includes('fetch') || errorText.includes('network')) {
         errorType = 'network';
-        toastMessage = 'Network error. Please check your connection.';
+        toastMessage = '연결하지 못했습니다. 인터넷 연결을 확인해 주세요.';
       } else {
         errorType = 'generic';
-        toastMessage = 'An error occurred. Please try again.';
+        toastMessage = '답변을 받지 못했습니다. 다시 물어봐 주세요.';
       }
 
       showToast(toastMessage, 'error');
@@ -225,32 +223,29 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
       if (chatMessages.length > 0) {
         const lastUserMessage = [...chatMessages].reverse().find(m => m.role === 'user');
         if (lastUserMessage) {
-          setQuestion(lastUserMessage.content);
-          // Auto-submit after a brief delay
-          setTimeout(() => {
-            handleAskQuestion();
-          }, 100);
+          handleAskQuestion(lastUserMessage.content);
         }
       }
     });
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 !mt-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in">
-      <div onClick={(e) => e.stopPropagation()} className="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4">
+    <div onClick={onClose} className="fixed inset-0 !mt-0 bg-ink/40 flex items-center justify-center z-50 sm:p-4 animate-in fade-in">
+      <div onClick={(e) => e.stopPropagation()} className="bg-surface sm:rounded-2xl max-w-2xl w-full h-full sm:h-[85vh] flex flex-col animate-in slide-in-from-bottom-4">
         {/* Header */}
-        <div className="p-4 sm:p-6 border-b border-slate-700 flex-shrink-0">
+        <div className="p-4 sm:p-6 border-b border-line flex-shrink-0">
           {/* Top Row: Title and Close */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <BookOpen size={20} className="text-indigo-400" />
-              <h2 className="text-lg sm:text-xl font-bold text-indigo-300">
-                Ask Tennis Questions
+              <BookOpen size={20} className="text-court" />
+              <h2 className="text-xl">
+                테니스 규칙 질문
               </h2>
             </div>
             <button
               onClick={onClose}
-              className="text-slate-500 hover:text-white transition-colors p-1"
+              aria-label="닫기"
+              className="w-11 h-11 -mr-2 flex items-center justify-center text-ink-mute hover:text-ink transition-colors"
             >
               <X size={20} />
             </button>
@@ -260,19 +255,19 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             {/* Rule Data Status Indicator */}
             {ruleDataStatus.checking ? (
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div className="flex items-center gap-1.5 text-xs text-ink-mute">
                 <Loader size={12} className="animate-spin" />
-                <span>Checking...</span>
+                <span>확인 중</span>
               </div>
             ) : ruleDataStatus.loaded ? (
-              <div className="flex items-center gap-1.5 text-xs text-green-400 bg-green-950/30 px-2 py-1 rounded-full border border-green-500/20">
+              <div className="flex items-center gap-1.5 text-xs text-ink-mute">
                 <CheckCircle2 size={12} />
-                <span>{ruleDataStatus.count} rules</span>
+                <span>규칙 자료 {ruleDataStatus.count}건</span>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 text-xs text-amber-400 bg-amber-950/30 px-2 py-1 rounded-full border border-amber-500/20">
+              <div className="flex items-center gap-1.5 text-xs text-warn bg-warn-tint px-2 py-1 rounded-full border border-warn/30">
                 <AlertCircle size={12} />
-                <span>No rules</span>
+                <span>규칙 자료 없음</span>
               </div>
             )}
 
@@ -287,7 +282,7 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
               {/* API Key Reset */}
               <button
                 onClick={() => setShowApiKeyModal(true)}
-                className="text-slate-500 hover:text-indigo-400 text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 transition-colors whitespace-nowrap"
+                className="text-ink-mute hover:text-court text-sm px-3 h-11 rounded-lg border border-line bg-surface hover:bg-sunken transition-colors whitespace-nowrap"
                 title="Gemini API 키 변경"
               >
                 키 변경
@@ -296,10 +291,10 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
               {chatMessages.length > 0 && (
                 <button
                   onClick={clearChat}
-                  className="text-slate-500 hover:text-white text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 transition-colors whitespace-nowrap"
-                  title="Clear chat"
+                  className="text-ink-mute hover:text-ink text-sm px-3 h-11 rounded-lg border border-line bg-surface hover:bg-sunken transition-colors whitespace-nowrap"
+                  title="대화 지우기"
                 >
-                  Clear
+                  지우기
                 </button>
               )}
             </div>
@@ -307,27 +302,19 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
         </div>
 
         {/* Chat Messages */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="space-y-4">
             {chatMessages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-8">
-                <BookOpen size={48} className="mb-4 text-indigo-400 opacity-50" />
-                <p className="font-semibold text-indigo-300 mb-2">
-                  Ask me about tennis rules!
-                </p>
-                <p className="text-sm text-slate-400 mb-6">
-                  Ask in English or Korean
-                </p>
-                <div className="flex flex-wrap justify-center gap-2 max-w-md">
-                  {suggestedQuestions.map((sq, idx) => (
+              <div className="py-4">
+                <p className="text-ink-soft">궁금한 규칙을 물어보세요. 국제테니스연맹(ITF) 규칙집에서 찾아 답합니다.</p>
+                <div className="mt-5 divide-y divide-line border-y border-line">
+                  {suggestedQuestions.map((text) => (
                     <button
-                      key={idx}
-                      onClick={() => {
-                        setQuestion(sq.text);
-                      }}
-                      className="text-xs bg-indigo-950/50 border border-indigo-500/20 text-indigo-300 px-3 py-1.5 rounded-full hover:bg-indigo-900/50 hover:border-indigo-500/40 transition-colors"
+                      key={text}
+                      onClick={() => handleAskQuestion(text)}
+                      className="w-full min-h-[52px] py-3 text-left font-medium hover:text-court transition-colors"
                     >
-                      {sq.emoji} {sq.text}
+                      {text}
                     </button>
                   ))}
                 </div>
@@ -344,21 +331,21 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
                     <div
                       className={`max-w-[85%] rounded-lg p-4 ${
                         msg.role === 'user'
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-800 text-indigo-100 border border-indigo-500/20'
+                          ? 'bg-court text-white'
+                          : 'bg-sunken text-ink'
                       }`}
                     >
                       {msg.role === 'user' ? (
                         <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                       ) : (
                         <div
-                          className="prose prose-sm max-w-none"
+                          className="prose prose-sm max-w-none [&>*:last-child]:mb-0"
                           dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.content) }}
                         />
                       )}
 
-                      <p className="text-xs text-indigo-300/50 mt-2">
-                        {msg.timestamp.toLocaleTimeString()}
+                      <p className={`text-xs mt-2 ${msg.role === 'user' ? 'text-white' : 'text-ink-mute'}`}>
+                        {msg.timestamp.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
                   </div>
@@ -383,7 +370,7 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
 
                 {loading && (
                   <div className="flex justify-start">
-                    <div className="bg-slate-800 text-indigo-100 rounded-lg p-4 border border-indigo-500/20">
+                    <div className="bg-sunken text-court rounded-lg p-4">
                       <Loader size={20} className="animate-spin" />
                     </div>
                   </div>
@@ -396,28 +383,27 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
         </div>
 
         {/* Input Area */}
-        <div className="p-6 border-t border-slate-700 flex-shrink-0">
+        <div className="p-4 border-t border-line flex-shrink-0">
           <div className="flex gap-2">
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyPress={handleKeyPress}
-              placeholder="Ask about tennis rules..."
+              placeholder="규칙을 물어보세요"
+              aria-label="질문"
               disabled={loading}
-              className="flex-1 bg-indigo-950/50 border border-indigo-500/30 rounded-lg px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400 disabled:opacity-50"
+              className="flex-1 min-w-0 bg-surface border border-line-strong rounded-xl px-4 py-3 text-base text-ink placeholder:text-ink-mute focus:outline-none focus:border-court disabled:opacity-50"
             />
             <button
-              onClick={handleAskQuestion}
+              onClick={() => handleAskQuestion()}
+              aria-label="질문 보내기"
               disabled={loading || !question.trim()}
-              className="bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-court hover:bg-court/90 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send size={20} />
             </button>
           </div>
-          <p className="text-xs text-slate-500 text-center mt-2">
-            Press Enter to send • Shift+Enter for new line
-          </p>
         </div>
       </div>
 

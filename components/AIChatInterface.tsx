@@ -225,13 +225,13 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Tabs */}
-      <div className="flex border-b border-indigo-500/20 bg-indigo-950/30 flex-shrink-0">
+      <div className="flex border-b border-court/30 bg-court-tint flex-shrink-0">
         <button
           onClick={() => setActiveTab('stats')}
           className={`flex-1 px-4 py-3 font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
             activeTab === 'stats'
-              ? 'bg-indigo-900/50 text-indigo-200 border-b-2 border-indigo-400'
-              : 'text-indigo-400 hover:text-indigo-300 hover:bg-indigo-950/30'
+              ? 'bg-court-tint text-court border-b-2 border-court/30'
+              : 'text-court hover:text-court hover:bg-court-tint'
           }`}
         >
           <BarChart3 size={16} />
@@ -241,8 +241,8 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
           onClick={() => setActiveTab('chat')}
           className={`flex-1 px-4 py-3 font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
             activeTab === 'chat'
-              ? 'bg-indigo-900/50 text-indigo-200 border-b-2 border-indigo-400'
-              : 'text-indigo-400 hover:text-indigo-300 hover:bg-indigo-950/30'
+              ? 'bg-court-tint text-court border-b-2 border-court/30'
+              : 'text-court hover:text-court hover:bg-court-tint'
           }`}
         >
           <BookOpen size={16} />
@@ -259,7 +259,7 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
             <button
               onClick={handleAnalyzeStats}
               disabled={loadingStats || !hasApiKey}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full bg-court hover:bg-court/90 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loadingStats ? (
                 <>
@@ -275,11 +275,11 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
             </button>
 
             {statsAnalysis ? (
-              <div className="text-sm text-indigo-100 leading-relaxed whitespace-pre-wrap bg-indigo-950/50 p-4 rounded-lg border border-indigo-500/20">
+              <div className="text-sm text-court leading-relaxed whitespace-pre-wrap bg-court-tint p-4 rounded-lg border border-court/30">
                 {statsAnalysis}
               </div>
             ) : (
-              <p className="text-sm text-slate-400 text-center py-8">
+              <p className="text-sm text-ink-mute text-center py-8">
                 Click "Analyze Stats" to get AI insights on MVPs, team chemistry, and
                 performance trends.
               </p>
@@ -292,7 +292,7 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
           <div className="space-y-4">
             {/* Model Switcher */}
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400">AI Model:</span>
+              <span className="text-xs text-ink-mute">AI Model:</span>
               <ModelSwitcher
                 currentModel={currentModel}
                 onModelChange={handleModelChange}
@@ -302,11 +302,11 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
             </div>
 
             {/* Chat Messages */}
-            <div className="bg-indigo-950/30 rounded-lg border border-indigo-500/20 h-96 overflow-y-auto p-4 space-y-4">
+            <div className="bg-court-tint rounded-lg border border-court/30 h-96 overflow-y-auto p-4 space-y-4">
               {chatMessages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-sm">
-                  <BookOpen size={32} className="mb-2 text-indigo-400" />
-                  <p className="font-semibold text-indigo-300 mb-1">
+                <div className="h-full flex flex-col items-center justify-center text-center text-ink-mute text-sm">
+                  <BookOpen size={32} className="mb-2 text-court" />
+                  <p className="font-semibold text-court mb-1">
                     Ask me about tennis rules!
                   </p>
                   <p className="text-xs">
@@ -325,20 +325,20 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
                       <div
                         className={`max-w-[80%] rounded-lg p-3 ${
                           msg.role === 'user'
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-800 text-indigo-100 border border-indigo-500/20'
+                            ? 'bg-court text-white'
+                            : 'bg-surface text-court border border-court/30'
                         }`}
                       >
                         <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
 
                         {/* Sources */}
                         {msg.sources && msg.sources.length > 0 && (
-                          <div className="mt-3 pt-3 border-t border-indigo-500/20 space-y-1">
-                            <p className="text-xs text-indigo-300 font-semibold">
+                          <div className="mt-3 pt-3 border-t border-court/30 space-y-1">
+                            <p className="text-xs text-court font-semibold">
                               📚 Sources:
                             </p>
                             {msg.sources.map((source, idx) => (
-                              <p key={idx} className="text-xs text-slate-400">
+                              <p key={idx} className="text-xs text-ink-mute">
                                 • {source.rule_id} ({(source.similarity * 100).toFixed(0)}%
                                 match)
                               </p>
@@ -346,7 +346,7 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
                           </div>
                         )}
 
-                        <p className="text-xs text-indigo-300/50 mt-2">
+                        <p className="text-xs text-court mt-2">
                           {msg.timestamp.toLocaleTimeString()}
                         </p>
                       </div>
@@ -372,7 +372,7 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
 
                   {loadingChat && (
                     <div className="flex justify-start">
-                      <div className="bg-slate-800 text-indigo-100 rounded-lg p-3 border border-indigo-500/20">
+                      <div className="bg-surface text-court rounded-lg p-3 border border-court/30">
                         <Loader size={16} className="animate-spin" />
                       </div>
                     </div>
@@ -392,19 +392,19 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
                 onKeyPress={handleKeyPress}
                 placeholder="Ask about tennis rules..."
                 disabled={!hasApiKey || loadingChat}
-                className="flex-1 bg-indigo-950/50 border border-indigo-500/30 rounded-lg px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400 disabled:opacity-50"
+                className="flex-1 bg-court-tint border border-court/30 rounded-lg px-4 py-3 text-ink placeholder-ink-mute focus:outline-none focus:border-court disabled:opacity-50"
               />
               <button
                 onClick={handleAskQuestion}
                 disabled={!hasApiKey || loadingChat || !question.trim()}
-                className="bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-court hover:bg-court/90 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Send size={20} />
               </button>
               {chatMessages.length > 0 && (
                 <button
                   onClick={clearChat}
-                  className="bg-slate-700 hover:bg-slate-600 px-4 py-3 rounded-lg text-slate-300 transition-colors"
+                  className="bg-sunken hover:bg-line px-4 py-3 rounded-lg text-ink-soft transition-colors"
                   title="Clear chat"
                 >
                   <X size={20} />
@@ -412,7 +412,7 @@ export const AIChatInterface: React.FC<AIChatInterfaceProps> = ({
               )}
             </div>
 
-            <p className="text-xs text-slate-500 text-center">
+            <p className="text-xs text-ink-mute text-center">
               Press Enter to send • Shift+Enter for new line
             </p>
           </div>

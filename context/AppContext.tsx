@@ -259,28 +259,6 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       setDraftKey(id ? cloudDraftKey(id) : null);
       if (location) setSessionLocation(location);
       addLog('SYSTEM', '새 모임 기록을 시작했습니다.');
-
-      // Add default players automatically for better UX
-
-      const playerAddPromises = INITIAL_PLAYERS.map(async (playerName) => {
-        try {
-          await addPlayer(playerName);
-          return true;
-        } catch (error) {
-          console.error(`Failed to add player ${playerName}:`, error);
-          // Continue adding other players even if one fails
-          return false;
-        }
-      });
-
-      const results = await Promise.all(playerAddPromises);
-      const successCount = results.filter(Boolean).length;
-
-      if (successCount > 0) {
-        addLog('SYSTEM', `✅ 준비 완료! 선수 ${successCount}명을 추가했습니다.`);
-      } else {
-        addLog('SYSTEM', '⚠️ 기본 선수를 추가하지 못했습니다. 선수를 직접 추가해 주세요.');
-      }
     } catch (e) {
       console.error(e);
       throw e; // CloudSessionManager shows the error
@@ -314,6 +292,13 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   const activeMatch = matches.find(m => !m.isFinished) || null;
 
   const addPlayer = async (name: string, fromDB?: Player) => {
+    if (mode === 'CLOUD' && !fromDB) {
+      // A typed name that is already registered must reuse that player, not create a duplicate
+      const sameName = (p: Player) => p.name.trim().toLowerCase() === name.trim().toLowerCase();
+      fromDB = (await getAllPlayers()).find(sameName);
+      if (fromDB && players.some(p => p.id === fromDB!.id)) return;
+    }
+
     // When adding a player to the session, always set active: true
     // User can toggle inactive later if needed via UI
     const newPlayer: Player = fromDB ? {

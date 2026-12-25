@@ -195,7 +195,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       setIsAuthenticated(true);
       setAuthError('');
     } else {
-      setAuthError(result.error || 'Invalid credentials');
+      setAuthError(result.error || 'ID 또는 비밀번호가 맞지 않습니다');
     }
     setLoginLoading(false);
   };
@@ -218,7 +218,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setLoading(true);
     try {
       const [playersRes, sessionsRes] = await Promise.all([
-        supabase.from('players').select('*').order('name'),
+        supabase.from('players').select('*').order('name').order('created_at'),
         supabase.from('sessions').select('*').order('played_at', { ascending: false })
       ]);
 
@@ -228,7 +228,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       setPendingOps([]);
     } catch (error) {
       console.error('Failed to load admin data:', error);
-      showToast('Failed to load data', 'error');
+      showToast('데이터를 불러오지 못했습니다', 'error');
     } finally {
       setLoading(false);
     }
@@ -246,7 +246,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       if (data) setMatches(data);
     } catch (error) {
       console.error('Failed to load matches:', error);
-      showToast('Failed to load matches', 'error');
+      showToast('경기를 불러오지 못했습니다', 'error');
     }
   };
 
@@ -409,9 +409,9 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       case 'delete-player': return `선수 삭제: "${op.player.name}"`;
       case 'merge': return `병합: "${op.removeName}" → "${op.keepName}" (기록 통합)`;
       case 'edit-location': return `장소 변경: "${op.oldLocation || 'N/A'}" → "${op.newLocation || 'N/A'}"`;
-      case 'delete-session': return `세션 삭제: ${new Date(op.session.played_at).toLocaleDateString('ko-KR')}`;
+      case 'delete-session': return `모임 삭제: ${new Date(op.session.played_at).toLocaleDateString('ko-KR')}`;
       case 'edit-score': return `점수 변경: ${op.oldScoreA}-${op.oldScoreB} → ${op.newScoreA}-${op.newScoreB}`;
-      case 'delete-match': return `매치 삭제`;
+      case 'delete-match': return `경기 삭제`;
     }
   };
 
@@ -420,13 +420,13 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       case 'rename':
       case 'edit-location':
       case 'edit-score':
-        return 'text-blue-400 border-blue-700/50 bg-blue-900/20';
+        return 'text-info border-info/30 bg-info-tint';
       case 'delete-player':
       case 'delete-session':
       case 'delete-match':
-        return 'text-red-400 border-red-700/50 bg-red-900/20';
+        return 'text-danger border-danger/30 bg-danger-tint';
       case 'merge':
-        return 'text-purple-400 border-purple-700/50 bg-purple-900/20';
+        return 'text-court border-court/30 bg-court-tint';
     }
   };
 
@@ -435,63 +435,64 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     return (
       <div className="pb-24 space-y-6">
         <div className="flex items-center gap-2 px-2">
-          <button onClick={() => { onExitAdmin?.(); setTab(Tab.PLAYERS); }} className="text-slate-400 hover:text-white">
+          <button onClick={() => { onExitAdmin?.(); setTab(Tab.PLAYERS); }} aria-label="뒤로" className="w-11 h-11 flex items-center justify-center -ml-2 text-ink-soft hover:text-ink">
             <ArrowLeft size={20} />
           </button>
-          <Shield size={20} className="text-tennis-green" />
-          <h2 className="text-tennis-green font-bold text-lg">Admin Access</h2>
+          <Shield size={20} className="text-court" />
+          <h2 className="text-court font-bold text-lg">관리자</h2>
         </div>
 
-        <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4 max-w-sm mx-auto">
+        <div className="bg-surface p-6 rounded-xl border border-line space-y-4 max-w-sm mx-auto">
           <div className="text-center mb-4">
-            <div className="w-16 h-16 bg-tennis-green/10 rounded-full flex items-center justify-center mx-auto mb-3">
-              <Shield size={32} className="text-tennis-green" />
+            <div className="w-16 h-16 bg-court-tint rounded-full flex items-center justify-center mx-auto mb-3">
+              <Shield size={32} className="text-court" />
             </div>
-            <h3 className="text-white font-bold text-lg">Admin Login</h3>
-            <p className="text-slate-400 text-xs mt-1">Enter credentials to manage data</p>
+            <h3 className="text-ink font-bold text-lg">관리자 로그인</h3>
+            <p className="text-ink-mute text-xs mt-1">선수와 경기 기록을 관리합니다</p>
           </div>
 
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-slate-400 font-bold uppercase">ID</label>
+              <label htmlFor="admin-id" className="text-sm text-ink-soft font-bold">ID</label>
               <input
+                id="admin-id"
                 type="text"
+                autoComplete="username"
+                autoCapitalize="none"
                 value={adminId}
                 onChange={e => setAdminId(e.target.value)}
                 placeholder="admin"
-                className="w-full mt-1 bg-slate-900 text-white p-3 rounded-lg border border-slate-600 focus:outline-none focus:border-tennis-green"
+                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
               />
             </div>
             <div>
-              <label className="text-xs text-slate-400 font-bold uppercase">Password</label>
+              <label htmlFor="admin-password" className="text-sm text-ink-soft font-bold">비밀번호</label>
               <input
+                id="admin-password"
                 type="password"
+                autoComplete="current-password"
                 value={adminPassword}
                 onChange={e => setAdminPassword(e.target.value)}
                 placeholder="********"
-                className="w-full mt-1 bg-slate-900 text-white p-3 rounded-lg border border-slate-600 focus:outline-none focus:border-tennis-green"
+                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
               />
             </div>
           </div>
 
           {authError && (
-            <p className="text-red-400 text-sm text-center">{authError}</p>
+            <p role="alert" className="text-danger text-sm text-center">{authError}</p>
           )}
 
           <button
             onClick={handleLogin}
             disabled={loginLoading}
-            className="w-full py-3 bg-tennis-green text-slate-900 font-bold rounded-xl hover:bg-[#c0ce4e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {loginLoading && <Loader2 size={16} className="animate-spin" />}
-            {loginLoading ? 'Authenticating...' : 'Login'}
+            {loginLoading ? '확인 중...' : '로그인'}
           </button>
-
-          <p className="text-[10px] text-slate-500 text-center">
-            Netlify 환경변수에 ADMIN_ID, ADMIN_PASSWORD 설정 필요
-          </p>
         </div>
       </div>
     );
@@ -503,23 +504,23 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       {/* Header */}
       <div className="flex items-center justify-between px-2">
         <div className="flex items-center gap-2">
-          <button onClick={() => { onExitAdmin?.(); setTab(Tab.PLAYERS); }} className="text-slate-400 hover:text-white">
+          <button onClick={() => { onExitAdmin?.(); setTab(Tab.PLAYERS); }} aria-label="뒤로" className="w-11 h-11 flex items-center justify-center -ml-2 text-ink-soft hover:text-ink">
             <ArrowLeft size={20} />
           </button>
-          <Shield size={20} className="text-tennis-green" />
-          <h2 className="text-tennis-green font-bold text-lg">Admin</h2>
+          <Shield size={20} className="text-court" />
+          <h2 className="text-court font-bold text-lg">관리자</h2>
         </div>
         <div className="flex items-center gap-2">
           {pendingOps.length > 0 && (
-            <span className="text-[10px] text-yellow-400 font-bold bg-yellow-900/30 px-2 py-0.5 rounded-full">
-              {pendingOps.length} pending
+            <span className="text-xs text-warn font-bold bg-warn-tint px-2 py-0.5 rounded-full">
+              변경 {pendingOps.length}건
             </span>
           )}
           <button
             onClick={handleLogout}
-            className="text-xs text-slate-500 hover:text-red-400 border border-slate-700 px-2 py-1 rounded"
+            className="h-11 px-3 text-sm text-ink-soft hover:text-danger border border-line rounded-lg"
           >
-            Logout
+            로그아웃
           </button>
         </div>
       </div>
@@ -527,16 +528,17 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       {/* Section Tabs */}
       <div className="flex gap-2 px-2">
         {([
-          { key: 'players' as const, label: 'Players', icon: <Users size={14} /> },
-          { key: 'sessions' as const, label: 'Sessions', icon: <Calendar size={14} /> },
+          { key: 'players' as const, label: '선수', icon: <Users size={14} /> },
+          { key: 'sessions' as const, label: '모임', icon: <Calendar size={14} /> },
         ]).map(tab => (
           <button
             key={tab.key}
             onClick={() => setActiveSection(tab.key)}
-            className={`flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-lg transition-colors ${
+            aria-pressed={activeSection === tab.key}
+            className={`flex items-center gap-1 text-sm font-bold h-11 px-4 rounded-lg transition-colors ${
               activeSection === tab.key
-                ? 'bg-tennis-green text-slate-900'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
+                ? 'bg-court text-white'
+                : 'bg-surface text-ink-mute border border-line'
             }`}
           >
             {tab.icon} {tab.label}
@@ -546,26 +548,26 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
 
       {loading && (
         <div className="flex justify-center py-8">
-          <Loader2 className="animate-spin text-tennis-green" size={24} />
+          <Loader2 className="animate-spin text-court" size={24} />
         </div>
       )}
 
       {/* ========== Players Section ========== */}
       {activeSection === 'players' && !loading && (
         <div className="space-y-3 px-2">
-          <p className="text-xs text-slate-500">
-            Total: {displayPlayers.length} players in database
+          <p className="text-xs text-ink-mute">
+            전체 선수 {displayPlayers.length}명
           </p>
 
           {/* Duplicate name detection */}
           {duplicateGroups.length > 0 && (
-            <div className="bg-purple-900/20 border border-purple-700/40 rounded-lg p-3 space-y-2">
-              <div className="flex items-center gap-2 text-purple-400 text-xs font-bold">
-                <Merge size={14} /> 중복 이름 감지 ({duplicateGroups.length}건)
+            <div className="bg-court-tint border border-court/30 rounded-lg p-3 space-y-2">
+              <div className="flex items-center gap-2 text-court text-xs font-bold">
+                <Merge size={14} /> 같은 이름 {duplicateGroups.length}건
               </div>
               {duplicateGroups.map(([name, group]) => (
-                <div key={name} className="bg-slate-800/50 rounded-lg p-2 flex items-center justify-between">
-                  <p className="text-xs text-purple-300 font-medium">"{group[0].name}" x {group.length}명</p>
+                <div key={name} className="bg-surface rounded-lg p-2 flex items-center justify-between">
+                  <p className="text-xs text-court font-medium">"{group[0].name}" x {group.length}명</p>
                   <button
                     onClick={() => {
                       // Keep the first one, merge all others into it
@@ -573,7 +575,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                         handleMergePlayers(group[0].id, other.id);
                       });
                     }}
-                    className="text-[10px] px-2.5 py-1 bg-purple-700/50 text-purple-300 rounded hover:bg-purple-600/50 transition-colors font-bold"
+                    className="h-11 shrink-0 text-sm px-4 bg-court-tint text-court rounded hover:bg-court-tint transition-colors font-bold"
                   >
                     {group.length}명 병합
                   </button>
@@ -584,34 +586,36 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
 
           {/* Player list */}
           {displayPlayers.map(player => (
-            <div key={player.id} className="bg-slate-800 rounded-lg p-3 border border-slate-700 flex items-center justify-between">
+            <div key={player.id} className="bg-surface rounded-lg p-3 border border-line flex items-center justify-between">
               {editingPlayerId === player.id ? (
                 <div className="flex-1 flex items-center gap-2">
                   <input
                     type="text"
                     value={editPlayerName}
                     onChange={e => setEditPlayerName(e.target.value)}
-                    className="flex-1 bg-slate-900 text-white p-2 rounded border border-slate-600 text-sm"
+                    className="flex-1 min-w-0 h-11 bg-surface text-ink px-2 rounded border border-line-strong text-base"
+                    aria-label="선수 이름"
                     autoFocus
                     onKeyDown={e => {
                       if (e.key === 'Enter') handleRenamePlayer(player.id);
                       if (e.key === 'Escape') setEditingPlayerId(null);
                     }}
                   />
-                  <button onClick={() => handleRenamePlayer(player.id)} className="p-1.5 bg-tennis-green text-slate-900 rounded">
+                  <button onClick={() => handleRenamePlayer(player.id)} aria-label="이름 저장" className="w-11 h-11 flex items-center justify-center shrink-0 bg-court text-white rounded">
                     <Save size={14} />
                   </button>
-                  <button onClick={() => setEditingPlayerId(null)} className="p-1.5 bg-slate-700 text-white rounded">
+                  <button onClick={() => setEditingPlayerId(null)} aria-label="취소" className="w-11 h-11 flex items-center justify-center shrink-0 bg-sunken text-ink rounded">
                     <X size={14} />
                   </button>
                 </div>
               ) : mergeSourceId === player.id ? (
                 <div className="flex-1 space-y-2">
-                  <p className="text-xs text-purple-400">병합 대상 선택 (이 선수의 기록이 대상으로 이관됩니다):</p>
+                  <p className="text-xs text-court">병합 대상 선택 (이 선수의 기록이 대상으로 이관됩니다):</p>
                   <select
+                    aria-label="병합 대상"
                     value={mergeTargetId || ''}
                     onChange={e => setMergeTargetId(e.target.value || null)}
-                    className="w-full bg-slate-900 text-white p-2 rounded border border-slate-600 text-sm"
+                    className="w-full h-11 bg-surface text-ink px-2 rounded border border-line-strong text-base"
                     autoFocus
                   >
                     <option value="">선택...</option>
@@ -625,13 +629,13 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                         if (mergeTargetId) handleMergePlayers(mergeTargetId, player.id);
                       }}
                       disabled={!mergeTargetId}
-                      className="flex-1 text-xs py-1.5 bg-purple-600 text-white rounded font-bold disabled:opacity-50"
+                      className="flex-1 h-11 text-sm bg-court text-white rounded font-bold disabled:opacity-50"
                     >
                       병합
                     </button>
                     <button
                       onClick={() => { setMergeSourceId(null); setMergeTargetId(null); }}
-                      className="flex-1 text-xs py-1.5 bg-slate-700 text-white rounded"
+                      className="flex-1 h-11 text-sm bg-sunken text-ink rounded"
                     >
                       취소
                     </button>
@@ -640,30 +644,33 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
               ) : (
                 <>
                   <div>
-                    <span className="text-white text-sm font-medium">{player.name}</span>
-                    <span className="text-[10px] text-slate-500 ml-2">{player.id.substring(0, 8)}</span>
+                    <span className="text-ink text-sm font-medium">{player.name}</span>
+                    <span className="text-xs text-ink-mute ml-2">{player.id.substring(0, 8)}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => { setEditingPlayerId(player.id); setEditPlayerName(player.name); }}
-                      className="p-1.5 text-slate-500 hover:text-tennis-green"
+                      className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-court"
                       title="이름 변경"
+                      aria-label={`${player.name} 이름 변경`}
                     >
-                      <Edit3 size={14} />
+                      <Edit3 size={16} />
                     </button>
                     <button
                       onClick={() => { setMergeSourceId(player.id); setMergeTargetId(null); }}
-                      className="p-1.5 text-slate-500 hover:text-purple-400"
+                      className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-court"
                       title="다른 선수와 병합"
+                      aria-label={`${player.name} 다른 선수와 병합`}
                     >
                       <Merge size={14} />
                     </button>
                     <button
                       onClick={() => handleDeletePlayer(player.id)}
-                      className="p-1.5 text-slate-500 hover:text-red-400"
+                      className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-danger"
                       title="삭제"
+                      aria-label={`${player.name} 삭제`}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 </>
@@ -674,28 +681,19 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
           {/* Pending changes summary for Players */}
           {currentSectionOps.length > 0 && (
             <div className="mt-4 space-y-2">
-              <div className="border-t border-slate-700 pt-3">
-                <p className="text-xs font-bold text-yellow-400 mb-2">
+              <div className="border-t border-line pt-3">
+                <p className="text-xs font-bold text-warn mb-2">
                   대기 중인 변경사항 ({currentSectionOps.length}건)
                 </p>
                 {currentSectionOps.map(op => (
                   <div key={op.id} className={`flex items-center justify-between p-2 rounded-lg border text-xs mb-1 ${opColor(op)}`}>
                     <span>{opDescription(op)}</span>
-                    <button onClick={() => undoOp(op.id)} className="p-1 hover:text-white" title="되돌리기">
-                      <Undo2 size={12} />
+                    <button onClick={() => undoOp(op.id)} className="w-11 h-11 flex items-center justify-center -my-2 -mr-2 shrink-0 hover:text-ink" title="되돌리기" aria-label="되돌리기">
+                      <Undo2 size={16} />
                     </button>
                   </div>
                 ))}
               </div>
-
-              <button
-                onClick={() => setShowConfirmModal(true)}
-                disabled={committing}
-                className="w-full py-3 bg-tennis-green text-slate-900 font-bold rounded-xl hover:bg-[#c0ce4e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                Done ({pendingOps.length}건 적용)
-              </button>
             </div>
           )}
         </div>
@@ -704,24 +702,24 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       {/* ========== Sessions Section ========== */}
       {activeSection === 'sessions' && !loading && (
         <div className="space-y-2 px-2">
-          <p className="text-xs text-slate-500">
-            Total: {displaySessions.length} sessions
+          <p className="text-xs text-ink-mute">
+            전체 모임 {displaySessions.length}건
           </p>
           {displaySessions.map(session => (
-            <div key={session.id} className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
+            <div key={session.id} className="bg-surface rounded-lg border border-line overflow-hidden">
               <div
-                className="p-3 flex items-center justify-between cursor-pointer hover:bg-slate-750"
+                className="p-3 flex items-center justify-between cursor-pointer hover:bg-sunken"
                 onClick={() => toggleSessionExpand(session.id)}
               >
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-white text-sm font-medium">
+                    <span className="text-ink text-sm font-medium">
                       {new Date(session.played_at).toLocaleDateString('ko-KR')}
                     </span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${
-                      session.status === 'active' ? 'bg-tennis-green/20 text-tennis-green' : 'bg-slate-700 text-slate-400'
+                    <span className={`text-xs px-1.5 py-0.5 rounded ${
+                      session.status === 'active' ? 'bg-court-tint text-court' : 'bg-sunken text-ink-mute'
                     }`}>
-                      {session.status}
+                      {session.status === 'active' ? '진행 중' : '종료'}
                     </span>
                   </div>
                   {editingSessionId === session.id ? (
@@ -730,115 +728,121 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                         type="text"
                         value={editSessionLocation}
                         onChange={e => setEditSessionLocation(e.target.value)}
-                        placeholder="Location"
-                        className="flex-1 bg-slate-900 text-white p-1 rounded border border-slate-600 text-xs"
+                        placeholder="장소" aria-label="장소"
+                        className="flex-1 min-w-0 h-11 bg-surface text-ink px-2 rounded border border-line-strong text-base"
                         autoFocus
                         onKeyDown={e => {
                           if (e.key === 'Enter') handleEditLocation(session.id);
                           if (e.key === 'Escape') setEditingSessionId(null);
                         }}
                       />
-                      <button onClick={() => handleEditLocation(session.id)} className="p-1 bg-tennis-green text-slate-900 rounded">
+                      <button onClick={() => handleEditLocation(session.id)} aria-label="장소 저장" className="w-11 h-11 flex items-center justify-center shrink-0 bg-court text-white rounded">
                         <Save size={12} />
                       </button>
-                      <button onClick={() => setEditingSessionId(null)} className="p-1 bg-slate-700 text-white rounded">
+                      <button onClick={() => setEditingSessionId(null)} aria-label="취소" className="w-11 h-11 flex items-center justify-center shrink-0 bg-sunken text-ink rounded">
                         <X size={12} />
                       </button>
                     </div>
                   ) : (
-                    <span className="text-xs text-slate-400">
-                      {session.location || 'No location'}
+                    <span className="text-xs text-ink-mute">
+                      {session.location || '장소 없음'}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
                   <button
                     onClick={() => { setEditingSessionId(session.id); setEditSessionLocation(session.location || ''); }}
-                    className="p-1.5 text-slate-500 hover:text-tennis-green"
+                    aria-label="장소 변경"
+                    className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-court"
                   >
-                    <Edit3 size={14} />
+                    <Edit3 size={16} />
                   </button>
                   <button
                     onClick={() => handleDeleteSession(session.id)}
-                    className="p-1.5 text-slate-500 hover:text-red-400"
+                    aria-label="모임 삭제"
+                    className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-danger"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={16} />
                   </button>
-                  {expandedSessionId === session.id
-                    ? <ChevronUp size={16} className="text-slate-400" />
-                    : <ChevronDown size={16} className="text-slate-400" />}
+                  <button
+                    onClick={() => toggleSessionExpand(session.id)}
+                    aria-expanded={expandedSessionId === session.id}
+                    aria-label="경기 목록"
+                    className="w-11 h-11 flex items-center justify-center text-ink-soft"
+                  >
+                    {expandedSessionId === session.id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  </button>
                 </div>
               </div>
 
               {/* Expanded: Session Matches */}
               {expandedSessionId === session.id && (
-                <div className="border-t border-slate-700 p-3 space-y-2 bg-slate-900/50">
+                <div className="border-t border-line p-3 space-y-2 bg-surface">
                   {displayMatches.length === 0 ? (
-                    <p className="text-xs text-slate-500 text-center py-2">No matches in this session</p>
+                    <p className="text-xs text-ink-mute text-center py-2">이 모임에는 경기가 없습니다</p>
                   ) : (
                     displayMatches.map((match, idx) => (
-                      <div key={match.id} className="bg-slate-800 rounded-lg p-2 border border-slate-700">
+                      <div key={match.id} className="bg-surface rounded-lg p-2 border border-line">
                         {editingMatchId === match.id ? (
                           <div className="space-y-2">
                             <div className="flex justify-between items-center">
-                              <span className="text-xs text-white">
+                              <span className="text-xs text-ink">
                                 {getPlayerName(match.team_a.player1Id)} & {getPlayerName(match.team_a.player2Id)}
                               </span>
                               <input
                                 type="number"
                                 value={editMatchScoreA}
                                 onChange={e => setEditMatchScoreA(parseInt(e.target.value) || 0)}
-                                className="w-12 bg-slate-900 text-white text-center rounded border border-slate-600 text-sm"
+                                aria-label="점수" className="w-14 h-11 shrink-0 bg-surface text-ink text-center rounded border border-line-strong text-base"
                               />
                             </div>
                             <div className="flex justify-between items-center">
-                              <span className="text-xs text-white">
+                              <span className="text-xs text-ink">
                                 {getPlayerName(match.team_b.player1Id)} & {getPlayerName(match.team_b.player2Id)}
                               </span>
                               <input
                                 type="number"
                                 value={editMatchScoreB}
                                 onChange={e => setEditMatchScoreB(parseInt(e.target.value) || 0)}
-                                className="w-12 bg-slate-900 text-white text-center rounded border border-slate-600 text-sm"
+                                aria-label="점수" className="w-14 h-11 shrink-0 bg-surface text-ink text-center rounded border border-line-strong text-base"
                               />
                             </div>
                             <div className="flex gap-1">
-                              <button onClick={() => handleEditMatchScore(match.id)} className="flex-1 text-xs bg-tennis-green text-slate-900 py-1 rounded font-bold">
-                                OK
+                              <button onClick={() => handleEditMatchScore(match.id)} className="flex-1 h-11 text-sm bg-court text-white rounded font-bold">
+                                확인
                               </button>
-                              <button onClick={() => setEditingMatchId(null)} className="flex-1 text-xs bg-slate-700 text-white py-1 rounded">
-                                Cancel
+                              <button onClick={() => setEditingMatchId(null)} className="flex-1 h-11 text-sm bg-sunken text-ink rounded">
+                                취소
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center justify-between">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="text-slate-500 w-4">{idx + 1}.</span>
-                                <span className={match.score_a > match.score_b ? 'text-white font-bold' : 'text-slate-400'}>
-                                  {getPlayerName(match.team_a.player1Id)} & {getPlayerName(match.team_a.player2Id)}
-                                </span>
-                                <span className="text-sm font-mono text-white">{match.score_a}</span>
-                                <span className="text-slate-600">-</span>
-                                <span className="text-sm font-mono text-white">{match.score_b}</span>
-                                <span className={match.score_b > match.score_a ? 'text-white font-bold' : 'text-slate-400'}>
-                                  {getPlayerName(match.team_b.player1Id)} & {getPlayerName(match.team_b.player2Id)}
-                                </span>
+                          <div className="flex items-center gap-1">
+                            <span className="w-5 shrink-0 text-xs text-ink-mute">{idx + 1}</span>
+                            <div className="flex-1 min-w-0 space-y-1 text-sm">
+                              <div className={`flex justify-between gap-2 ${match.score_a > match.score_b ? 'text-ink font-bold' : 'text-ink-soft'}`}>
+                                <span className="min-w-0 [overflow-wrap:anywhere]">{getPlayerName(match.team_a.player1Id)} & {getPlayerName(match.team_a.player2Id)}</span>
+                                <span className="tabular-nums">{match.score_a}</span>
+                              </div>
+                              <div className={`flex justify-between gap-2 ${match.score_b > match.score_a ? 'text-ink font-bold' : 'text-ink-soft'}`}>
+                                <span className="min-w-0 [overflow-wrap:anywhere]">{getPlayerName(match.team_b.player1Id)} & {getPlayerName(match.team_b.player2Id)}</span>
+                                <span className="tabular-nums">{match.score_b}</span>
                               </div>
                             </div>
                             <div className="flex items-center gap-1">
                               <button
                                 onClick={() => { setEditingMatchId(match.id); setEditMatchScoreA(match.score_a); setEditMatchScoreB(match.score_b); }}
-                                className="p-1 text-slate-500 hover:text-tennis-green"
+                                aria-label={`${idx + 1}번째 경기 점수 수정`}
+                                className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-court"
                               >
-                                <Edit3 size={12} />
+                                <Edit3 size={16} />
                               </button>
                               <button
                                 onClick={() => handleDeleteMatch(match.id)}
-                                className="p-1 text-slate-500 hover:text-red-400"
+                                aria-label={`${idx + 1}번째 경기 삭제`}
+                                className="w-11 h-11 flex items-center justify-center text-ink-soft hover:text-danger"
                               >
-                                <Trash2 size={12} />
+                                <Trash2 size={16} />
                               </button>
                             </div>
                           </div>
@@ -854,43 +858,49 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
           {/* Pending changes summary for Sessions */}
           {currentSectionOps.length > 0 && (
             <div className="mt-4 space-y-2">
-              <div className="border-t border-slate-700 pt-3">
-                <p className="text-xs font-bold text-yellow-400 mb-2">
+              <div className="border-t border-line pt-3">
+                <p className="text-xs font-bold text-warn mb-2">
                   대기 중인 변경사항 ({currentSectionOps.length}건)
                 </p>
                 {currentSectionOps.map(op => (
                   <div key={op.id} className={`flex items-center justify-between p-2 rounded-lg border text-xs mb-1 ${opColor(op)}`}>
                     <span>{opDescription(op)}</span>
-                    <button onClick={() => undoOp(op.id)} className="p-1 hover:text-white" title="되돌리기">
-                      <Undo2 size={12} />
+                    <button onClick={() => undoOp(op.id)} className="w-11 h-11 flex items-center justify-center -my-2 -mr-2 shrink-0 hover:text-ink" title="되돌리기" aria-label="되돌리기">
+                      <Undo2 size={16} />
                     </button>
                   </div>
                 ))}
               </div>
-
-              <button
-                onClick={() => setShowConfirmModal(true)}
-                disabled={committing}
-                className="w-full py-3 bg-tennis-green text-slate-900 font-bold rounded-xl hover:bg-[#c0ce4e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                Done ({pendingOps.length}건 적용)
-              </button>
             </div>
           )}
         </div>
       )}
 
+      {/* 병합·수정은 여기서 적용해야 저장되므로 항상 보이게 둔다 */}
+      {pendingOps.length > 0 && (
+        <div className="sticky z-10 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 px-4 py-3 bg-paper border-t border-line space-y-2">
+          <p className="text-sm text-warn text-center">아직 저장되지 않았습니다. 적용해야 반영됩니다.</p>
+          <button
+            onClick={() => setShowConfirmModal(true)}
+            disabled={committing}
+            className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
+            변경 {pendingOps.length}건 적용하기
+          </button>
+        </div>
+      )}
+
       {/* ========== Confirmation Modal ========== */}
       {showConfirmModal && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 max-w-sm w-full space-y-4 max-h-[80vh] overflow-y-auto">
-            <div className="flex items-center gap-2 text-yellow-400">
+        <div className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface border border-line rounded-xl p-5 max-w-sm w-full space-y-4 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center gap-2 text-warn">
               <AlertTriangle size={20} />
               <h3 className="font-bold text-lg">변경사항 확인</h3>
             </div>
 
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-ink-soft">
               다음 {pendingOps.length}건의 변경사항을 데이터베이스에 적용합니다.
               이 작업은 되돌릴 수 없습니다.
             </p>
@@ -906,14 +916,14 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setShowConfirmModal(false)}
-                className="flex-1 py-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors font-medium"
+                className="flex-1 py-2.5 bg-surface text-ink rounded-lg hover:bg-sunken transition-colors font-medium"
               >
                 취소
               </button>
               <button
                 onClick={handleCommitAll}
                 disabled={committing}
-                className="flex-1 py-2.5 bg-red-600 text-white font-bold rounded-lg hover:bg-red-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                className="flex-1 py-2.5 bg-danger text-white font-bold rounded-lg hover:bg-danger/90 transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
               >
                 {committing ? <Loader2 className="animate-spin" size={14} /> : <Check size={14} />}
                 확인 적용

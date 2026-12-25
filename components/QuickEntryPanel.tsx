@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { adminLogin, verifyAdminToken } from '../services/adminAuthService';
 import { useToast } from '../context/ToastContext';
-import { Shield, Trophy, Plus, Save, Loader2, Clock, X, ArrowLeft } from 'lucide-react';
+import { Shield, Plus, Save, Loader2, Clock, ArrowLeft } from 'lucide-react';
 import { LocationPicker } from './LocationPicker';
 
 interface QuickEntryPanelProps {
@@ -101,7 +101,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
         if (result.success) {
             setIsAuthenticated(true);
         } else {
-            setAuthError(result.error || 'Invalid credentials');
+            setAuthError(result.error || 'ID 또는 비밀번호가 맞지 않습니다');
         }
         setLoginLoading(false);
     };
@@ -144,18 +144,22 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
         if (qeTargetTeam === 'A') {
             if (!qeTeamA1) { setQeTeamA1(playerId); if (qeTeamA2) setQeTargetTeam(null); return; }
             if (!qeTeamA2) { setQeTeamA2(playerId); setQeTargetTeam(null); return; }
-            showToast('Team A is full (2/2)', 'warning');
+            showToast('A팀은 두 명이 모두 찼습니다', 'warning');
         } else if (qeTargetTeam === 'B') {
             if (!qeTeamB1) { setQeTeamB1(playerId); if (qeTeamB2) setQeTargetTeam(null); return; }
             if (!qeTeamB2) { setQeTeamB2(playerId); setQeTargetTeam(null); return; }
-            showToast('Team B is full (2/2)', 'warning');
+            showToast('B팀은 두 명이 모두 찼습니다', 'warning');
         } else {
-            showToast('TEAM A 또는 B를 먼저 선택하세요', 'warning');
+            showToast('A팀이나 B팀을 먼저 고르세요', 'warning');
         }
     };
 
     const handleQeAddNewPlayer = async () => {
         if (!qeNewPlayerName.trim()) return;
+        if (players.some(p => p.name.trim().toLowerCase() === qeNewPlayerName.trim().toLowerCase())) {
+            showToast('이미 등록된 선수입니다. 목록에서 고르세요', 'warning');
+            return;
+        }
         setQeAddingPlayer(true);
         try {
             const { data, error } = await supabase
@@ -164,7 +168,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                 .select()
                 .single();
             if (error) throw error;
-            showToast(`${qeNewPlayerName.trim()} 추가됨`, 'success');
+            showToast(`${qeNewPlayerName.trim()} 선수를 추가했습니다`, 'success');
             setQeNewPlayerName('');
             const { data: refreshed } = await supabase.from('players').select('id, name').order('name');
             if (refreshed) setPlayers(refreshed);
@@ -178,7 +182,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                 }
             }
         } catch {
-            showToast('선수 추가 실패', 'error');
+            showToast('선수를 추가하지 못했습니다', 'error');
         } finally {
             setQeAddingPlayer(false);
         }
@@ -186,12 +190,12 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
 
     const handleQuickEntry = async () => {
         if (!qeTeamA1 || !qeTeamA2 || !qeTeamB1 || !qeTeamB2) {
-            showToast('Please select all 4 players', 'warning');
+            showToast('선수 4명을 모두 고르세요', 'warning');
             return;
         }
         const selectedIds = [qeTeamA1, qeTeamA2, qeTeamB1, qeTeamB2];
         if (new Set(selectedIds).size !== 4) {
-            showToast('All players must be different', 'warning');
+            showToast('같은 선수를 두 번 고를 수 없습니다', 'warning');
             return;
         }
         setQeSaving(true);
@@ -220,7 +224,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
             };
             const { error: matchError } = await supabase.from('matches').insert(matchPayload);
             if (matchError) throw matchError;
-            showToast('Match recorded successfully!', 'success');
+            showToast('경기를 저장했습니다', 'success');
             // Reset form
             setQeScoreA(0); setQeScoreB(0);
             setQeTeamA1(''); setQeTeamA2(''); setQeTeamB1(''); setQeTeamB2('');
@@ -228,7 +232,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
             loadData();
         } catch (error) {
             console.error('Failed to save match:', error);
-            showToast('Failed to save match', 'error');
+            showToast('경기를 저장하지 못했습니다', 'error');
         } finally {
             setQeSaving(false);
         }
@@ -244,7 +248,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
     if (authChecking) {
         return (
             <div className="flex items-center justify-center p-12">
-                <Loader2 size={24} className="animate-spin text-tennis-green" />
+                <Loader2 size={24} className="animate-spin text-court" />
             </div>
         );
     }
@@ -254,56 +258,55 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
         return (
             <div className="space-y-4 p-4">
                 <div className="flex items-center gap-2">
-                    <button onClick={onClose} className="text-slate-400 hover:text-white">
+                    <button onClick={onClose} aria-label="뒤로" className="w-11 h-11 -ml-2 flex items-center justify-center text-ink-mute hover:text-ink">
                         <ArrowLeft size={20} />
                     </button>
-                    <Trophy size={18} className="text-tennis-green" />
-                    <h2 className="text-white font-bold">Quick Entry</h2>
+                    <h2 className="text-lg">지난 경기 입력</h2>
                 </div>
 
-                <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                <div className="space-y-4">
                     <div className="text-center mb-2">
-                        <div className="w-14 h-14 bg-tennis-green/10 rounded-full flex items-center justify-center mx-auto mb-3">
-                            <Shield size={28} className="text-tennis-green" />
+                        <div className="w-14 h-14 bg-court-tint rounded-full flex items-center justify-center mx-auto mb-3">
+                            <Shield size={28} className="text-court" />
                         </div>
-                        <h3 className="text-white font-bold">Admin Login</h3>
-                        <p className="text-slate-400 text-xs mt-1">Quick Entry requires admin access</p>
+                        <h3 className="text-ink font-bold">관리자 로그인</h3>
+                        <p className="text-ink-mute text-xs mt-1">지난 경기 입력은 관리자만 할 수 있습니다</p>
                     </div>
 
                     <div className="space-y-3">
                         <div>
-                            <label className="text-xs text-slate-400 font-bold uppercase">ID</label>
+                            <label className="text-xs text-ink-mute font-bold">ID</label>
                             <input
                                 type="text"
                                 value={adminId}
                                 onChange={e => setAdminId(e.target.value)}
-                                placeholder="admin"
-                                className="w-full mt-1 bg-slate-900 text-white p-3 rounded-lg border border-slate-600 focus:outline-none focus:border-tennis-green"
+                                aria-label="ID"
+                                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
                                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
                             />
                         </div>
                         <div>
-                            <label className="text-xs text-slate-400 font-bold uppercase">Password</label>
+                            <label className="text-xs text-ink-mute font-bold">비밀번호</label>
                             <input
                                 type="password"
                                 value={adminPassword}
                                 onChange={e => setAdminPassword(e.target.value)}
-                                placeholder="********"
-                                className="w-full mt-1 bg-slate-900 text-white p-3 rounded-lg border border-slate-600 focus:outline-none focus:border-tennis-green"
+                                aria-label="비밀번호"
+                                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
                                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
                             />
                         </div>
                     </div>
 
-                    {authError && <p className="text-red-400 text-sm text-center">{authError}</p>}
+                    {authError && <p className="text-danger text-sm text-center">{authError}</p>}
 
                     <button
                         onClick={handleLogin}
                         disabled={loginLoading}
-                        className="w-full py-3 bg-tennis-green text-slate-900 font-bold rounded-xl hover:bg-[#c0ce4e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {loginLoading && <Loader2 size={16} className="animate-spin" />}
-                        {loginLoading ? 'Authenticating...' : 'Login'}
+                        {loginLoading ? '확인 중...' : '로그인'}
                     </button>
                 </div>
             </div>
@@ -316,63 +319,61 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <button onClick={onClose} className="text-slate-400 hover:text-white">
+                    <button onClick={onClose} aria-label="뒤로" className="w-11 h-11 -ml-2 flex items-center justify-center text-ink-mute hover:text-ink">
                         <ArrowLeft size={20} />
                     </button>
-                    <Trophy size={18} className="text-tennis-green" />
-                    <h2 className="text-white font-bold">Quick Entry</h2>
+                    <h2 className="text-lg">지난 경기 입력</h2>
                 </div>
-                <button onClick={onClose} className="text-slate-500 hover:text-white">
-                    <X size={18} />
-                </button>
             </div>
 
             {loading ? (
                 <div className="flex justify-center py-8">
-                    <Loader2 className="animate-spin text-tennis-green" size={24} />
+                    <Loader2 className="animate-spin text-court" size={24} />
                 </div>
             ) : (
-                <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 space-y-4">
-                    <p className="text-xs text-slate-400">
-                        Record a single match result directly to the database
+                <div className="space-y-5">
+                    <p className="text-xs text-ink-mute">
+                        지난 경기 결과를 공용 기록에 바로 저장합니다.
                     </p>
 
                     {/* Session Selection */}
                     <div className="space-y-2">
-                        <label className="text-xs text-slate-400 font-bold uppercase">Session</label>
+                        <label className="text-xs text-ink-mute font-bold">모임</label>
                         <div className="flex items-center gap-2">
-                            <label className="flex items-center gap-1 text-xs text-slate-300">
+                            <label className="flex items-center gap-2 h-11 text-sm text-ink-soft">
                                 <input
                                     type="checkbox"
                                     checked={qeUseNewSession}
                                     onChange={e => setQeUseNewSession(e.target.checked)}
-                                    className="rounded"
+                                    className="w-5 h-5 accent-court"
                                 />
-                                Create new session
+                                새 모임 만들기
                             </label>
                         </div>
 
                         {qeUseNewSession ? (
                             <div className="space-y-3">
                                 <div className="space-y-1">
-                                    <label className="text-xs font-bold text-slate-500 uppercase">Date & Time</label>
+                                    <label className="text-xs font-bold text-ink-mute">날짜와 시간</label>
                                     <div className="grid grid-cols-2 gap-2">
                                         <div className="space-y-1">
-                                            <label className="text-[10px] text-slate-500">Date</label>
+                                            <label className="text-xs text-ink-mute">날짜</label>
                                             <input
                                                 type="date"
+                                                aria-label="날짜"
                                                 value={qeDatePart}
                                                 onChange={e => handleDateChange(e.target.value)}
-                                                className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:border-tennis-green outline-none"
+                                                className="w-full bg-surface border border-line rounded-lg p-2.5 text-ink text-base focus:border-court outline-none"
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="text-[10px] text-slate-500">Time</label>
+                                            <label className="text-xs text-ink-mute">시간</label>
                                             <input
                                                 type="time"
+                                                aria-label="시간"
                                                 value={qeTimePart}
                                                 onChange={e => handleTimeChange(e.target.value)}
-                                                className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:border-tennis-green outline-none"
+                                                className="w-full bg-surface border border-line rounded-lg p-2.5 text-ink text-base focus:border-court outline-none"
                                             />
                                         </div>
                                     </div>
@@ -387,12 +388,12 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                             <select
                                 value={qeSessionId}
                                 onChange={e => setQeSessionId(e.target.value)}
-                                className="w-full bg-slate-900 text-white p-2 rounded-lg border border-slate-600 text-sm"
+                                className="w-full bg-surface text-ink h-11 px-3 rounded-lg border border-line-strong text-base min-w-0"
                             >
-                                <option value="">Select existing session...</option>
+                                <option value="">모임을 고르세요</option>
                                 {sessions.map(s => (
                                     <option key={s.id} value={s.id}>
-                                        {new Date(s.played_at).toLocaleDateString('ko-KR')} - {s.location || 'No location'}
+                                        {new Date(s.played_at).toLocaleDateString('ko-KR')} - {s.location || '장소 미정'}
                                     </option>
                                 ))}
                             </select>
@@ -402,13 +403,13 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                     {/* Players */}
                     <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                            <label className="text-xs text-slate-400 font-bold uppercase">Players</label>
+                            <label className="text-xs text-ink-mute font-bold">선수</label>
                             <button
                                 type="button"
                                 onClick={() => setQeShowPlayerPicker(!qeShowPlayerPicker)}
-                                className="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300 hover:text-white transition-colors"
+                                className="h-11 px-3 text-sm bg-sunken rounded-lg text-ink-soft hover:text-ink transition-colors"
                             >
-                                {qeShowPlayerPicker ? 'Close List' : 'From Global List'}
+                                {qeShowPlayerPicker ? '목록 닫기' : '등록된 선수에서 선택'}
                             </button>
                         </div>
 
@@ -424,36 +425,36 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                                             type="button"
                                             onClick={() => !teamAFull && setQeTargetTeam(qeTargetTeam === 'A' ? null : 'A')}
                                             disabled={teamAFull}
-                                            className={`flex-1 py-2 text-xs font-bold rounded-lg border transition-colors ${
+                                            className={`flex-1 h-11 text-sm font-bold rounded-lg border transition-colors ${
                                                 teamAFull
-                                                    ? 'bg-tennis-green/10 border-tennis-green/40 text-tennis-green/60 cursor-default'
+                                                    ? 'bg-court-tint border-court/30 text-court cursor-default'
                                                     : qeTargetTeam === 'A'
-                                                    ? 'bg-tennis-green/20 border-tennis-green text-tennis-green'
-                                                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-tennis-green hover:text-tennis-green'
+                                                    ? 'bg-court-tint border-court text-court'
+                                                    : 'bg-surface border-line text-ink-mute hover:border-court hover:text-court'
                                             }`}
                                         >
-                                            {teamAFull ? '✓ TEAM A (완료)' : qeTargetTeam === 'A' ? '✓ TEAM A 선택중' : 'TEAM A 선택'}
+                                            {teamAFull ? 'A팀 완료' : qeTargetTeam === 'A' ? 'A팀 고르는 중' : 'A팀 고르기'}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => !teamBFull && setQeTargetTeam(qeTargetTeam === 'B' ? null : 'B')}
                                             disabled={teamBFull}
-                                            className={`flex-1 py-2 text-xs font-bold rounded-lg border transition-colors ${
+                                            className={`flex-1 h-11 text-sm font-bold rounded-lg border transition-colors ${
                                                 teamBFull
-                                                    ? 'bg-orange-500/10 border-orange-500/40 text-orange-400/60 cursor-default'
+                                                    ? 'bg-warn-tint border-warn/30 text-warn cursor-default'
                                                     : qeTargetTeam === 'B'
-                                                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                                                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-orange-500 hover:text-orange-400'
+                                                    ? 'bg-warn-tint border-warn/30 text-warn'
+                                                    : 'bg-surface border-line text-ink-mute hover:border-warn hover:text-warn'
                                             }`}
                                         >
-                                            {teamBFull ? '✓ TEAM B (완료)' : qeTargetTeam === 'B' ? '✓ TEAM B 선택중' : 'TEAM B 선택'}
+                                            {teamBFull ? 'B팀 완료' : qeTargetTeam === 'B' ? 'B팀 고르는 중' : 'B팀 고르기'}
                                         </button>
                                     </div>
                                     {!qeTargetTeam && !teamAFull && !teamBFull && (
-                                        <p className="text-[10px] text-slate-500 text-center">팀을 선택한 후 선수를 추가할 수 있습니다</p>
+                                        <p className="text-xs text-ink-mute text-center">팀을 선택한 후 선수를 추가할 수 있습니다</p>
                                     )}
                                     {currentTeamFull && (
-                                        <p className="text-[10px] text-tennis-green/70 text-center">이 팀은 가득 찼습니다. 다른 팀을 선택하세요.</p>
+                                        <p className="text-xs text-court text-center">이 팀은 가득 찼습니다. 다른 팀을 선택하세요.</p>
                                     )}
                                 </>
                             );
@@ -461,9 +462,9 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
 
                         {/* Global list pills */}
                         {qeShowPlayerPicker && (
-                            <div className="bg-slate-900 rounded-lg p-2 max-h-36 overflow-y-auto border border-slate-700">
-                                <p className="text-[10px] text-slate-500 mb-2 px-1">
-                                    {qeTargetTeam ? `탭하여 ${qeTargetTeam === 'A' ? 'Team A' : 'Team B'}에 배정 · 🟢 A팀 · 🟠 B팀` : '팀을 먼저 선택하세요'}
+                            <div className="bg-surface rounded-lg p-2 max-h-36 overflow-y-auto border border-line">
+                                <p className="text-xs text-ink-mute mb-2 px-1">
+                                    {qeTargetTeam ? `누르면 ${qeTargetTeam}팀에 들어갑니다` : '팀을 먼저 선택하세요'}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                     {players.map(p => {
@@ -481,20 +482,20 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                                                 }}
                                                 onDragEnd={() => { setQeDragPlayerId(null); setQeDragFromSlot(null); setQeDragOverSlot(null); }}
                                                 onClick={() => handleQePlayerPillClick(p.id)}
-                                                className={`text-xs px-2 py-1 rounded border transition-colors cursor-grab active:cursor-grabbing ${
+                                                className={`text-sm px-3 h-11 rounded-lg border transition-colors cursor-grab active:cursor-grabbing ${
                                                     isTeamA
-                                                        ? 'bg-tennis-green/20 text-tennis-green border-tennis-green'
+                                                        ? 'bg-court-tint text-court border-court'
                                                         : isTeamB
-                                                        ? 'bg-orange-500/20 text-orange-400 border-orange-500'
-                                                        : 'bg-slate-800 border-slate-600 text-slate-300 hover:border-tennis-green hover:text-tennis-green'
+                                                        ? 'bg-warn-tint text-warn border-warn/30'
+                                                        : 'bg-surface border-line-strong text-ink-soft hover:border-court hover:text-court'
                                                 } ${qeDragPlayerId === p.id ? 'opacity-50' : ''}`}
                                             >
-                                                {isTeamA ? 'A· ' : isTeamB ? 'B· ' : '+ '}{p.name}
+                                                {isTeamA ? 'A팀 ' : isTeamB ? 'B팀 ' : '+ '}{p.name}
                                             </button>
                                         );
                                     })}
                                     {players.length === 0 && (
-                                        <span className="text-xs text-slate-500 pl-1">선수가 없습니다</span>
+                                        <span className="text-xs text-ink-mute pl-1">선수가 없습니다</span>
                                     )}
                                 </div>
                             </div>
@@ -514,20 +515,20 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                                         onChange={e => setQeNewPlayerName(e.target.value)}
                                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleQeAddNewPlayer(); } }}
                                         placeholder={
-                                            currentTeamFull ? `Team ${qeTargetTeam} 완료 (2/2)` :
-                                            qeTargetTeam ? `Team ${qeTargetTeam} 선수 이름...` : '팀 선택 후 입력'
+                                            currentTeamFull ? `${qeTargetTeam}팀 완료` :
+                                            qeTargetTeam ? `${qeTargetTeam}팀 선수 이름` : '팀 선택 후 입력'
                                         }
                                         disabled={inputDisabled}
-                                        className="flex-1 bg-slate-900 text-white p-2 rounded-lg border border-slate-600 text-sm focus:border-tennis-green outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="flex-1 bg-surface text-ink h-11 px-3 rounded-lg border border-line-strong text-base min-w-0 focus:border-court outline-none disabled:opacity-40 disabled:cursor-not-allowed"
                                     />
                                     <button
                                         type="button"
                                         onClick={handleQeAddNewPlayer}
                                         disabled={qeAddingPlayer || !qeNewPlayerName.trim() || inputDisabled}
-                                        className="px-3 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-600 disabled:opacity-50 flex items-center gap-1 text-sm"
+                                        className="px-3 py-2 bg-sunken text-ink rounded-lg hover:bg-line disabled:opacity-50 flex items-center gap-1 text-sm"
                                     >
                                         {qeAddingPlayer ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                                        Add
+                                        추가
                                     </button>
                                 </div>
                             );
@@ -537,8 +538,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                         <div className="grid grid-cols-2 gap-2">
                             {(['A', 'B'] as const).map(team => (
                                 <div key={team}>
-                                    <p className={`text-xs font-bold mb-1 uppercase ${team === 'A' ? 'text-tennis-green' : 'text-orange-400'}`}>
-                                        Team {team}
+                                    <p className={`text-xs font-bold mb-1 ${team === 'A' ? 'text-court' : 'text-warn'}`}>
+                                        {team}팀
                                     </p>
                                     {(['1', '2'] as const).map(pos => {
                                         const slotKey = `${team}${pos}` as SlotKey;
@@ -558,29 +559,29 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                                                 onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setQeDragOverSlot(slotKey); }}
                                                 onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setQeDragOverSlot(null); }}
                                                 onDrop={(e) => { e.preventDefault(); handleQeSlotDrop(slotKey); }}
-                                                className={`text-xs rounded px-2 py-1.5 mb-1 flex items-center justify-between border transition-all ${
+                                                className={`text-sm rounded-lg pl-3 min-h-[44px] mb-1.5 flex items-center justify-between border transition-all ${
                                                     isDragging ? 'opacity-40' :
                                                     slotId
                                                         ? team === 'A'
-                                                            ? 'border-tennis-green/40 bg-tennis-green/10 cursor-grab active:cursor-grabbing'
-                                                            : 'border-orange-500/40 bg-orange-500/10 cursor-grab active:cursor-grabbing'
+                                                            ? 'border-court/30 bg-court-tint cursor-grab active:cursor-grabbing'
+                                                            : 'border-warn/30 bg-warn-tint cursor-grab active:cursor-grabbing'
                                                         : isOver
                                                             ? team === 'A'
-                                                                ? 'border-tennis-green border-dashed bg-tennis-green/5'
-                                                                : 'border-orange-500 border-dashed bg-orange-500/5'
-                                                            : 'border-slate-700 border-dashed bg-slate-900/50'
+                                                                ? 'border-court border-dashed bg-court-tint'
+                                                                : 'border-warn/30 border-dashed bg-warn-tint'
+                                                            : 'border-line border-dashed bg-surface'
                                                 } ${isOver && !slotId ? 'scale-[1.02]' : ''}`}
                                             >
-                                                <span className={slotId ? 'text-white' : `text-[10px] ${isOver ? (team === 'A' ? 'text-tennis-green' : 'text-orange-400') : 'text-slate-600'}`}>
+                                                <span className={slotId ? 'text-ink' : `text-xs ${isOver ? (team === 'A' ? 'text-court' : 'text-warn') : 'text-ink-mute'}`}>
                                                     {slotId
                                                         ? players.find(p => p.id === slotId)?.name ?? slotId.substring(0, 8)
-                                                        : `P${pos} — 드래그`}
+                                                        : `선수 ${pos}`}
                                                 </span>
                                                 {slotId && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setQeSlotId(slotKey, '')}
-                                                        className="text-red-400 ml-1 hover:text-red-300 leading-none"
+                                                        aria-label="빼기" className="w-11 h-11 shrink-0 text-lg text-ink-mute hover:text-danger"
                                                     >×</button>
                                                 )}
                                             </div>
@@ -593,23 +594,23 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
 
                     {/* Scores */}
                     <div className="space-y-2">
-                        <label className="text-xs text-slate-400 font-bold uppercase">Score</label>
+                        <label className="text-xs text-ink-mute font-bold">점수</label>
                         <div className="flex items-center justify-center gap-4">
                             <div className="text-center">
-                                <span className="text-xs text-tennis-green">Team A</span>
+                                <span className="text-xs text-court">A팀</span>
                                 <div className="flex items-center gap-2 mt-1">
-                                    <button onClick={() => setQeScoreA(Math.max(0, qeScoreA - 1))} className="w-8 h-8 rounded-full bg-slate-700 text-white">-</button>
-                                    <span className="text-2xl font-bold text-white font-mono w-8 text-center">{qeScoreA}</span>
-                                    <button onClick={() => setQeScoreA(qeScoreA + 1)} className="w-8 h-8 rounded-full bg-slate-700 text-white">+</button>
+                                    <button aria-label="A팀 점수 내리기" onClick={() => setQeScoreA(Math.max(0, qeScoreA - 1))} className="w-11 h-11 rounded-full bg-sunken text-ink text-xl">-</button>
+                                    <span className="text-2xl font-bold text-ink w-8 text-center">{qeScoreA}</span>
+                                    <button aria-label="A팀 점수 올리기" onClick={() => setQeScoreA(qeScoreA + 1)} className="w-11 h-11 rounded-full bg-sunken text-ink text-xl">+</button>
                                 </div>
                             </div>
-                            <span className="text-slate-500 font-bold text-lg mt-4">-</span>
+                            <span className="text-ink-mute font-bold text-lg mt-4">-</span>
                             <div className="text-center">
-                                <span className="text-xs text-orange-400">Team B</span>
+                                <span className="text-xs text-warn">B팀</span>
                                 <div className="flex items-center gap-2 mt-1">
-                                    <button onClick={() => setQeScoreB(Math.max(0, qeScoreB - 1))} className="w-8 h-8 rounded-full bg-slate-700 text-white">-</button>
-                                    <span className="text-2xl font-bold text-white font-mono w-8 text-center">{qeScoreB}</span>
-                                    <button onClick={() => setQeScoreB(qeScoreB + 1)} className="w-8 h-8 rounded-full bg-slate-700 text-white">+</button>
+                                    <button aria-label="B팀 점수 내리기" onClick={() => setQeScoreB(Math.max(0, qeScoreB - 1))} className="w-11 h-11 rounded-full bg-sunken text-ink text-xl">-</button>
+                                    <span className="text-2xl font-bold text-ink w-8 text-center">{qeScoreB}</span>
+                                    <button aria-label="B팀 점수 올리기" onClick={() => setQeScoreB(qeScoreB + 1)} className="w-11 h-11 rounded-full bg-sunken text-ink text-xl">+</button>
                                 </div>
                             </div>
                         </div>
@@ -619,10 +620,10 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                     <button
                         onClick={handleQuickEntry}
                         disabled={qeSaving}
-                        className="w-full py-3 bg-tennis-green text-slate-900 font-bold rounded-xl hover:bg-[#c0ce4e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {qeSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-                        {qeSaving ? 'Saving...' : 'Save Match Result'}
+                        {qeSaving ? '저장 중...' : '경기 저장'}
                     </button>
                 </div>
             )}

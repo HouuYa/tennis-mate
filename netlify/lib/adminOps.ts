@@ -49,15 +49,30 @@ export async function runAdminOp(db: SupabaseClient, op: AdminOp): Promise<void>
       if (error) throw new Error(error.message);
 
       const swap = (id: string) => (id === removeId ? keepId : id);
-      for (const m of matches ?? []) {
-        const ids = [m.team_a.player1Id, m.team_a.player2Id, m.team_b.player1Id, m.team_b.player2Id];
-        if (!ids.includes(removeId)) continue;
+      const affected = (matches ?? [])
+        .map((m) => ({ id: m.id, ids: [m.team_a.player1Id, m.team_a.player2Id, m.team_b.player1Id, m.team_b.player2Id] }))
+        .filter((m) => m.ids.includes(removeId));
+      if (affected.some((m) => m.ids.includes(keepId))) {
+        throw new Error("두 선수가 같은 경기에 나온 기록이 있어 병합할 수 없습니다");
+      }
+      for (const { id, ids } of affected) {
         await mustAffect(
           db.from("matches").update({
             team_a: { player1Id: swap(ids[0]), player2Id: swap(ids[1]) },
             team_b: { player1Id: swap(ids[2]), player2Id: swap(ids[3]) },
-          }).eq("id", m.id).select()
+          }).eq("id", id).select()
         );
+      }
+
+      // 선수를 지우면 모임 참가 기록도 CASCADE로 지워지므로 먼저 옮긴다
+      const { data: roster, error: rosterError } = await db.from("session_players").select("session_id").eq("player_id", removeId);
+      if (rosterError) throw new Error(rosterError.message);
+      if (roster?.length) {
+        const { error: moveError } = await db.from("session_players").upsert(
+          roster.map((r) => ({ session_id: r.session_id, player_id: keepId })),
+          { onConflict: "session_id,player_id", ignoreDuplicates: true }
+        );
+        if (moveError) throw new Error(moveError.message);
       }
       return mustAffect(db.from("players").delete().eq("id", removeId).select());
     }

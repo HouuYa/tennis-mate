@@ -4,25 +4,22 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { getStoredApiKey } from '../services/geminiService';
 import { sortPlayers, calculatePoints } from '../utils/playerUtils';
-import { BarChart3, Share2, Link as LinkIcon, Download, FileText, Trash2, PieChart, Sparkles, BookOpen, Settings, X } from 'lucide-react';
+import { BarChart3, Share2, Link as LinkIcon, Download, FileText, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { AnalyticsView } from './AnalyticsView';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
 import { StatsAnalysisModal } from './StatsAnalysisModal';
 import { TennisRulesChatModal } from './TennisRulesChatModal';
-import { AdminETLPage } from './AdminETLPage';
 
 export const StatsView: React.FC = () => {
-  const { players, matches, exportData, importData, getShareableLink, resetData, mode } = useApp();
+  const { players, matches, exportData, importData, getShareableLink, mode } = useApp();
   const { showToast } = useToast();
   const [importText, setImportText] = useState('');
   const [showImport, setShowImport] = useState(false);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [showAICoachExpanded, setShowAICoachExpanded] = useState(false);
   const [showStatsAnalysis, setShowStatsAnalysis] = useState(false);
   const [showTennisChat, setShowTennisChat] = useState(false);
-  const [showAdminETL, setShowAdminETL] = useState(false);
 
   const sortedPlayers = sortPlayers(players);
 
@@ -86,28 +83,69 @@ export const StatsView: React.FC = () => {
     }
   };
 
-  const handleResetConfirm = () => {
-    resetData();
-    setShowResetConfirm(false);
-  };
-
   return (
     <div className="pb-20 space-y-6">
+      <h2 className="text-2xl">기록</h2>
+
+      {/* Leaderboard Table */}
+      <div className="bg-surface rounded-xl overflow-hidden border border-line">
+        <h3 className="px-4 pt-4 pb-2 font-bold">순위표</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="bg-surface text-ink-mute text-xs whitespace-nowrap">
+              <tr>
+                <th className="px-2 py-3">#</th>
+                <th className="px-2 py-3">이름</th>
+                <th className="px-2 py-3 text-center">경기</th>
+                <th className="px-2 py-3 text-center">승</th>
+                <th className="px-2 py-3 text-center">무</th>
+                <th className="px-2 py-3 text-center">패</th>
+                <th className="px-2 py-3 text-center">승점</th>
+                <th className="px-2 py-3 text-center">득실</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {sortedPlayers.map((p, idx) => {
+                const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
+                const gameDiffText = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
+                const draws = p.stats.draws || 0;
+                const points = calculatePoints(p);
+
+                return (
+                  <tr key={p.id} className="hover:bg-sunken">
+                    <td className="px-2 py-3 text-ink-mute">{idx + 1}</td>
+                    <td className="px-2 py-3 font-bold text-ink [overflow-wrap:anywhere]">{p.name}</td>
+                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.matchesPlayed}</td>
+                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.wins}</td>
+                    <td className="px-2 py-3 text-center text-ink-soft">{draws}</td>
+                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.losses}</td>
+                    <td className="px-2 py-3 text-center font-bold text-court">{points}</td>
+                    <td className={`px-2 py-3 text-center whitespace-nowrap ${gameDiff > 0 ? 'text-court' : gameDiff < 0 ? 'text-danger' : 'text-ink-mute'}`}>
+                      {gameDiffText}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Advanced Analytics Entry */}
       <button
         onClick={() => setShowAnalytics(true)}
-        className="w-full bg-slate-800 hover:bg-slate-700 hover:border-purple-400 border border-slate-700 p-4 rounded-xl flex items-center justify-between group transition-all"
+        className="w-full bg-surface hover:bg-sunken hover:border-court border border-line p-4 rounded-xl flex items-center justify-between group transition-all"
       >
         <div className="flex items-center gap-3">
-          <div className="bg-purple-900/30 p-2 rounded-lg text-purple-400 group-hover:bg-purple-900/50 transition-colors">
+          <div className="bg-court-tint p-2 rounded-lg text-court group-hover:bg-court-tint transition-colors">
             <PieChart size={24} />
           </div>
           <div className="text-left">
-            <h3 className="font-bold text-slate-200 group-hover:text-purple-300">선수별 분석</h3>
-            <p className="text-xs text-slate-400">승률, 잘 맞는 파트너, 상대 전적</p>
+            <h3 className="font-bold text-ink group-hover:text-court">선수별 분석</h3>
+            <p className="text-xs text-ink-mute">승률, 잘 맞는 파트너, 상대 전적</p>
           </div>
         </div>
-        <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
+        <ChevronRight size={18} className="shrink-0 text-ink-mute" />
       </button>
 
       {/* AI Coach Section - Collapsible like Advanced Analytics */}
@@ -117,30 +155,30 @@ export const StatsView: React.FC = () => {
           {!showAICoachExpanded ? (
             <button
               onClick={() => setShowAICoachExpanded(true)}
-              className="w-full bg-slate-800 hover:bg-slate-700 hover:border-indigo-400 border border-slate-700 p-4 rounded-xl flex items-center justify-between group transition-all"
+              className="w-full bg-surface hover:bg-sunken hover:border-court border border-line p-4 rounded-xl flex items-center justify-between group transition-all"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-indigo-900/30 p-2 rounded-lg text-indigo-400 group-hover:bg-indigo-900/50 transition-colors">
+                <div className="bg-court-tint p-2 rounded-lg text-court group-hover:bg-court-tint transition-colors">
                   <Sparkles size={24} />
                 </div>
                 <div className="text-left">
-                  <h3 className="font-bold text-slate-200 group-hover:text-indigo-300">AI 코치</h3>
-                  <p className="text-xs text-slate-400">기록 분석과 테니스 규칙 질문</p>
+                  <h3 className="font-bold text-ink group-hover:text-court">AI 코치</h3>
+                  <p className="text-xs text-ink-mute">기록 분석과 테니스 규칙 질문</p>
                 </div>
               </div>
-              <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
+              <ChevronRight size={18} className="shrink-0 text-ink-mute" />
             </button>
           ) : (
-            <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-4">
+            <div className="bg-surface p-4 rounded-xl border border-line space-y-4">
               {/* Header with collapse button */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Sparkles size={20} className="text-indigo-400" />
-                  <h3 className="font-bold text-slate-200">AI 코치</h3>
+                  <Sparkles size={20} className="text-court" />
+                  <h3 className="font-bold text-ink">AI 코치</h3>
                 </div>
                 <button
                   onClick={() => setShowAICoachExpanded(false)}
-                  className="text-slate-300 hover:text-white text-sm px-4 py-2.5 rounded bg-slate-700 hover:bg-slate-600 transition-colors"
+                  className="text-ink-soft hover:text-ink text-sm px-4 h-11 rounded-lg bg-sunken hover:bg-line transition-colors"
                 >
                   접기
                 </button>
@@ -164,47 +202,33 @@ export const StatsView: React.FC = () => {
                   {/* Analyze Stats Button */}
                   <button
                     onClick={() => setShowStatsAnalysis(true)}
-                    className="w-full bg-indigo-900/30 hover:bg-indigo-900/50 border border-indigo-700/50 p-3 rounded-lg flex items-center justify-between group transition-all"
+                    className="w-full bg-court-tint hover:bg-court-tint border border-court/30 p-3 rounded-lg flex items-center justify-between group transition-all"
                   >
                     <div className="flex items-center gap-3">
-                      <BarChart3 size={18} className="text-indigo-400" />
+                      <BarChart3 size={18} className="text-court" />
                       <div className="text-left">
-                        <div className="font-semibold text-slate-200 text-sm">기록 분석</div>
-                        <div className="text-xs text-slate-400">AI가 경기 기록을 분석합니다</div>
+                        <div className="font-semibold text-ink text-sm">기록 분석</div>
+                        <div className="text-xs text-ink-mute">AI가 경기 기록을 분석합니다</div>
                       </div>
                     </div>
-                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
+                    <ChevronRight size={18} className="shrink-0 text-ink-mute" />
                   </button>
 
                   {/* Ask Question Button */}
                   <button
                     onClick={() => setShowTennisChat(true)}
-                    className="w-full bg-indigo-900/30 hover:bg-indigo-900/50 border border-indigo-700/50 p-3 rounded-lg flex items-center justify-between group transition-all"
+                    className="w-full bg-court-tint hover:bg-court-tint border border-court/30 p-3 rounded-lg flex items-center justify-between group transition-all"
                   >
                     <div className="flex items-center gap-3">
-                      <BookOpen size={18} className="text-indigo-400" />
+                      <BookOpen size={18} className="text-court" />
                       <div className="text-left">
-                        <div className="font-semibold text-slate-200 text-sm">질문하기</div>
-                        <div className="text-xs text-slate-400">테니스 규칙을 물어보세요</div>
+                        <div className="font-semibold text-ink text-sm">질문하기</div>
+                        <div className="text-xs text-ink-mute">테니스 규칙을 물어보세요</div>
                       </div>
                     </div>
-                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
+                    <ChevronRight size={18} className="shrink-0 text-ink-mute" />
                   </button>
 
-                  {/* Manage Rules Button */}
-                  <button
-                    onClick={() => setShowAdminETL(true)}
-                    className="w-full bg-slate-700/50 hover:bg-slate-700 border border-slate-600/50 p-3 rounded-lg flex items-center justify-between group transition-all"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Settings size={18} className="text-slate-400" />
-                      <div className="text-left">
-                        <div className="font-semibold text-slate-300 text-sm">규칙 자료 관리</div>
-                        <div className="text-xs text-slate-400">테니스 규칙 자료를 올리고 고칩니다</div>
-                      </div>
-                    </div>
-                    <div className="text-slate-400 group-hover:translate-x-1 transition-transform">→</div>
-                  </button>
                 </div>
               )}
             </div>
@@ -221,139 +245,46 @@ export const StatsView: React.FC = () => {
         />
       )}
       {showTennisChat && <TennisRulesChatModal onClose={() => setShowTennisChat(false)} />}
-      {showAdminETL && (
-        <div className="fixed inset-0 !mt-0 bg-black/80 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full my-8 p-6 relative">
-            <button
-              onClick={() => setShowAdminETL(false)}
-              aria-label="닫기"
-              className="absolute top-2 right-2 p-2.5 text-slate-400 hover:text-white transition-colors z-10"
-            >
-              <X size={20} />
-            </button>
-            <AdminETLPage />
-          </div>
-        </div>
-      )}
-
-      {/* Leaderboard Table */}
-      <div className="bg-slate-800 rounded-xl overflow-hidden shadow-lg border border-slate-700">
-        <div className="p-4 bg-slate-900 border-b border-slate-700 flex items-center gap-2">
-          <BarChart3 className="text-tennis-green" />
-          <h3 className="font-bold text-white">순위표</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900/50 text-slate-400 text-xs whitespace-nowrap">
-              <tr>
-                <th className="px-2 py-3">#</th>
-                <th className="px-2 py-3">이름</th>
-                <th className="px-2 py-3 text-center">경기</th>
-                <th className="px-2 py-3 text-center text-tennis-green">승</th>
-                <th className="px-2 py-3 text-center text-blue-400">무</th>
-                <th className="px-2 py-3 text-center text-red-400">패</th>
-                <th className="px-2 py-3 text-center text-yellow-400 font-bold">승점</th>
-                <th className="px-2 py-3 text-center font-bold text-white">득실</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700">
-              {sortedPlayers.map((p, idx) => {
-                const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
-                const gameDiffText = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
-                const draws = p.stats.draws || 0;
-                const points = calculatePoints(p);
-
-                return (
-                  <tr key={p.id} className="hover:bg-slate-700/50">
-                    <td className="px-2 py-3 font-mono text-slate-400">{idx + 1}</td>
-                    <td className="px-2 py-3 font-bold text-white [overflow-wrap:anywhere]">{p.name}</td>
-                    <td className="px-2 py-3 text-center text-slate-300">{p.stats.matchesPlayed}</td>
-                    <td className="px-2 py-3 text-center text-tennis-green font-bold">{p.stats.wins}</td>
-                    <td className="px-2 py-3 text-center text-blue-400">{draws}</td>
-                    <td className="px-2 py-3 text-center text-red-400">{p.stats.losses}</td>
-                    <td className="px-2 py-3 text-center text-yellow-400 font-bold font-mono">{points}</td>
-                    <td className={`px-2 py-3 text-center font-bold font-mono whitespace-nowrap ${gameDiff > 0 ? 'text-tennis-green' : gameDiff < 0 ? 'text-red-400' : 'text-slate-400'}`}>
-                      {gameDiffText}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       {/* Data Sharing */}
-      <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
-        <h3 className="font-bold text-white mb-4">기록 공유</h3>
-        <p className="text-xs text-slate-400 mb-4">
+      <div className="bg-surface p-4 rounded-xl border border-line">
+        <h3 className="font-bold text-ink mb-1">기록 공유</h3>
+        <p className="text-sm text-ink-soft mb-4">
           지금까지의 기록을 다른 사람에게 보냅니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
         </p>
 
         <div className="grid grid-cols-1 gap-3 mb-4">
-          <button onClick={copyShareLink} className="flex items-center justify-center gap-2 bg-tennis-green text-slate-900 py-3 rounded-lg text-sm font-bold shadow-lg shadow-tennis-green/20 hover:scale-[1.02] transition-transform">
+          <button onClick={copyShareLink} className="flex items-center justify-center gap-2 bg-court text-white py-3 rounded-lg text-sm font-bold  hover:bg-court-deep transition-colors">
             <LinkIcon size={16} /> 공유 링크 복사
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <button onClick={copyStatsText} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
+        <div className="grid grid-cols-3 gap-2">
+          <button onClick={copyStatsText} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
             <FileText size={16} /> 순위 복사
           </button>
-          <button onClick={copyExportJson} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
+          <button onClick={copyExportJson} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
             <Share2 size={16} /> 백업 복사
           </button>
-          <button onClick={() => setShowImport(!showImport)} className="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-xs font-bold text-slate-300">
+          <button onClick={() => setShowImport(!showImport)} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
             <Download size={16} /> 가져오기
           </button>
         </div>
 
         {showImport && (
-          <div className="mt-4 p-3 bg-slate-900 rounded-lg animate-in fade-in slide-in-from-top-2">
+          <div className="mt-4 p-3 bg-surface rounded-lg animate-in fade-in slide-in-from-top-2">
             <textarea
-              className="w-full bg-slate-800 text-base placeholder:text-slate-400 p-2 rounded border border-slate-700 text-slate-300 h-24 mb-2"
+              className="w-full bg-surface text-base placeholder:text-ink-mute p-2 rounded border border-line text-ink-soft h-24 mb-2"
               placeholder="복사한 백업 데이터를 붙여 넣으세요"
               aria-label="백업 데이터"
               value={importText}
               onChange={e => setImportText(e.target.value)}
             />
-            <button onClick={handleImport} className="w-full bg-slate-600 text-white py-2 rounded font-bold text-sm hover:bg-slate-500">
+            <button onClick={handleImport} className="w-full bg-line text-ink h-11 rounded-lg font-bold text-sm hover:bg-line-strong">
               데이터 가져오기
             </button>
           </div>
         )}
 
-        {/* Reset Button */}
-        <div className="mt-6">
-          {!showResetConfirm ? (
-            <button
-              onClick={() => setShowResetConfirm(true)}
-              className="w-full flex items-center justify-center gap-2 bg-red-900/30 text-red-400 py-3 rounded-lg text-sm font-bold border border-red-900/50 hover:bg-red-900/50 transition-all"
-            >
-              <Trash2 size={16} /> 모든 데이터 초기화
-            </button>
-          ) : (
-            <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 animate-in fade-in slide-in-from-top-2">
-              <p className="text-red-300 text-sm text-center mb-4">
-                선수, 경기, 기록을 모두 지웁니다. 되돌릴 수 없습니다.
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowResetConfirm(false)}
-                  className="flex-1 py-2 bg-slate-700 text-white font-bold rounded-lg hover:bg-slate-600 text-sm"
-                >
-                  취소
-                </button>
-                <button
-                  onClick={handleResetConfirm}
-                  className="flex-1 py-2 bg-red-600 text-white font-bold rounded-lg hover:bg-red-500 text-sm"
-                >
-                  초기화
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

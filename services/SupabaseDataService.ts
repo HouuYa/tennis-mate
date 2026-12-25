@@ -135,13 +135,23 @@ export class SupabaseDataService implements DataService {
             )
         ]);
 
+        // Match participants can be missing from the roster; without them names and stats are lost
+        const rosterIds = new Set(playersData.map((item: any) => item.player_id));
+        const missingIds = [...new Set<string>(matchesData.flatMap((m: any) =>
+            [m.team_a?.player1Id, m.team_a?.player2Id, m.team_b?.player1Id, m.team_b?.player2Id]
+        ))].filter(id => id && !rosterIds.has(id));
+        const missingPlayers = missingIds.length === 0 ? [] : await executeSupabaseQuery(
+            supabase.from('players').select('*').in('id', missingIds),
+            'Failed to load match players:'
+        );
+
         // Remember the session only after it actually loaded
         this.setCurrentSessionId(sessionId);
 
         // Transform Players
-        const players: Player[] = playersData.map((item: any) => ({
-            id: item.players.id,
-            name: item.players.name,
+        const players: Player[] = [...playersData.map((item: any) => item.players), ...missingPlayers].map((p: any) => ({
+            id: p.id,
+            name: p.name,
             active: true, // Default to true when loading? Or need to store active state?
             stats: { // We need to calculate stats from matches or store them?
                 // Ideally prompt app to recalculate stats from matches history
