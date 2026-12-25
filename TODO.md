@@ -201,9 +201,9 @@
 
 ---
 
-## 🔧 v1.5.0 - 기록 보호·보안·모바일 개선 (구현 중, 배포 전 - 2026-12-23)
+## 🔧 v1.5.0 - 기록 보호·보안·모바일 개선 (PR #47 머지 - 2026-12-24)
 
-> `[x]`는 코드 작성과 로컬 테스트까지 끝난 항목입니다. 실제 사이트에는 배포 후 반영됩니다.
+> `[x]`는 코드 작성과 로컬 테스트까지 끝난 항목입니다.
 
 ### 기록 보호
 - [x] Cloud/Sheets 진행 중 기록을 이 폰에 임시 보관 (새로고침해도 유지)
@@ -233,27 +233,29 @@
 ### 보안
 - [x] 테니스 규정 테이블의 공개 쓰기 권한 제거 (운영 DB 적용 완료)
 - [x] `.env`가 Git에서 제외되지 않던 `.gitignore` 수정, `.env.local.example` 추가
-- [x] 규정 챗봇(Tennis_Rules_RAG) 답변 HTML 정화, 관리자 인증 강화 (코드 완료)
+- [x] 규정 챗봇(Tennis_Rules_RAG) 답변 HTML 정화, 관리자 인증 강화 (코드 완료, Tennis_Rules_RAG PR #4)
 
 ### 배포
-- [ ] tennis-mate 커밋 → PR → Netlify 배포
-- [ ] Tennis_Rules_RAG 커밋 → 배포, `tennis-etl` Edge Function 재배포
+- [x] tennis-mate PR #47 머지
+- [x] `tennis-etl` Edge Function 재배포 (운영 v10, 빈 키 거부)
+- [x] Tennis_Rules_RAG PR #4 머지·배포, PR #5(`.env.local` 지원) 머지
 
 ---
 
 ## 🛡️ Admin 개선 (예정)
 
 ### 우선순위: HIGH
-- [ ] **관리자 비밀값 정비**: `ADMIN_PASSWORD`(12자 이상, 다른 곳과 다른 값)와 `ADMIN_JWT_SECRET`(임의 값 32자 이상)을 Netlify에 설정하고, Supabase Edge Function의 `ADMIN_PASSWORD`도 교체
-- [ ] **서버에서 관리자 권한 확인**: 지금은 로그인이 화면만 막고 수정·삭제는 anon key로 실행됨. Netlify Function이 JWT를 확인한 뒤 처리하도록 이전
-- [ ] **DB 쓰기 권한(RLS) 축소**: 위 이전이 끝난 뒤 players·sessions·session_players·matches의 공개 수정·삭제 제한 (먼저 막으면 Cloud 모드와 Admin이 멈춤)
+- [x] **관리자 비밀번호 교체** (Netlify·Supabase, 2026-12-24). 예전 비밀번호는 공개 저장소 Tennis_Rules_RAG의 커밋 기록에 남아 있으므로 재사용 금지
+- [ ] **서버에서 관리자 권한 확인**: 수정·삭제를 Netlify Function `admin-ops`로 이전 (코드 완료, 배포와 실제 동작 확인 필요)
+- [ ] **DB 쓰기 권한(RLS) 축소**: `admin-ops` 확인 후 `20261224_restrict_public_admin_writes.sql` 적용 (선수·세션 삭제, 세션 수정). 경기 삭제와 선수 이름 수정은 Cloud 모드가 쓰므로 공개 상태로 남음
+- [ ] **Supabase 새 API 키로 전환** (기존 `anon`·`service_role` 키는 2027년 초 폐기 예정): 앱의 `VITE_SUPABASE_ANON_KEY`, keep-alive, 규정 관리 화면, Edge Function 2개, 규정 업로드 스크립트
 - [ ] **로그인 시도 횟수 제한**, `admin-auth`의 CORS를 서비스 도메인으로 제한
 - [ ] **규정 ETL 화면 복구**: `AdminETLPage`가 부르는 `etl-tennis-rules`가 배포되어 있지 않음. 관리자 인증을 넣은 뒤 배포하거나, 배포된 `tennis-etl`을 쓰도록 변경
 
 ### 우선순위: MEDIUM
 - [ ] 새 Cloud 세션마다 기본 선수 5명이 DB에 새로 쌓이는 문제 수정 (기존 선수 재사용)
-- [ ] 이미 쌓인 기본·중복 선수와 경기 없는 세션 정리 (삭제 전 백업)
-- [ ] 권한 진단이 운영 DB에 시험용 선수를 넣고 지우는 방식 개선
+- [ ] 이미 쌓인 기본·중복 선수와 경기 없는 세션 정리 (삭제 전 백업). 2026-12-24 기준 선수 41명 중 중복 이름 5개, 세션 28개 중 경기 없는 세션 4개
+- [x] 운영 DB에 시험용 선수를 넣고 지우던 권한 진단 제거
 - [ ] Admin 화면 모바일 터치 크기·글자 대비·한국어 문구 개선
 
 ---
@@ -262,7 +264,9 @@
 - [ ] `npm audit` 취약점 정리 (배포에 포함되는 패키지 우선: dompurify, ws 등)
 - [ ] 첫 화면 용량 줄이기: 차트·AI·Admin 화면을 필요할 때 불러오기 (현재 JS 약 1.2MB)
 - [ ] 기존 TypeScript 오류 정리 후 빌드 전에 타입 검사와 테스트 자동 실행
-- [ ] 한국어 테니스 규정 등록 (현재 영문만 있음)
+- [ ] 한국어 테니스 규정 등록 (운영 DB에는 영문 85개 조각만 있음)
+- [ ] `match_tennis_rules` 함수의 `search_path` 고정 (Supabase 보안 점검 경고)
+- [ ] `tennis-rag-query` 코드가 두 저장소에 따로 있음. 한 곳을 원본으로 정하기
 - [ ] Supabase keep-alive가 GitHub 스케줄 중지로 멈추지 않도록 보완
 - [ ] README의 깨진 규정 챗봇 링크 수정
 
