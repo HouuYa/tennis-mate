@@ -31,7 +31,7 @@ export const ToastProvider = ({ children }: PropsWithChildren<{}>) => {
     };
   }, []);
 
-  const showToast = useCallback((message: string, type: ToastType = 'info', duration: number = 3000) => {
+  const showToast = useCallback((message: string, type: ToastType = 'info', duration: number = type === 'error' || type === 'warning' ? 8000 : 5000) => {
     const id = uuidv4();
     const newToast: Toast = { id, message, type, duration };
 

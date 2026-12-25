@@ -6,7 +6,8 @@ import { getStoredApiKey } from '../services/geminiService';
 import { sortPlayers } from '../utils/playerUtils';
 import { dayLabel, rankPlayers, shortPlace } from '../utils/records';
 import { isSheetMatch } from '../services/GoogleSheetsDataService';
-import { BarChart3, Share2, Link as LinkIcon, Download, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
+import { parseBackup } from '../utils/guestRecords';
+import { BarChart3, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { AnalyticsView } from './AnalyticsView';
 import { Leaderboard } from './Leaderboard';
 import { RecordsView } from './RecordsView';
@@ -16,7 +17,7 @@ import { StatsAnalysisModal } from './StatsAnalysisModal';
 import { TennisRulesChatModal } from './TennisRulesChatModal';
 
 export const StatsView: React.FC = () => {
-  const { players, matches, exportData, importData, getShareableLink, mode, sessionLocation } = useApp();
+  const { players, matches, exportData, importData, getShareableLink, mode, sessionLocation, sessionDate } = useApp();
   const { showToast } = useToast();
   const [importText, setImportText] = useState('');
   const [showImport, setShowImport] = useState(false);
@@ -39,6 +40,8 @@ export const StatsView: React.FC = () => {
   const finished = matches.filter(m => m.isFinished).sort((a, b) => (a.endTime || a.timestamp) - (b.endTime || b.timestamp));
   const todays = finished.filter(m => !isSheetMatch(m));
   const results = todays.length > 0 ? todays : finished;
+  // The date chosen for the meeting, not the moment a result was typed in (Cloud keeps its date on the server)
+  const chosenDay = mode !== 'CLOUD' && todays.length > 0 && sessionDate ? dayLabel(new Date(sessionDate).getTime()) : '';
   const firstDay = results.length > 0 ? dayLabel(Math.min(...results.map(m => m.timestamp))) : '';
   const lastDay = results.length > 0 ? dayLabel(Math.max(...results.map(m => m.timestamp))) : '';
 
@@ -63,26 +66,48 @@ export const StatsView: React.FC = () => {
     if (link.length > 2000) {
       showToast("기록이 많아 링크가 열리지 않을 수 있습니다. '백업 복사'를 이용해 주세요.", "warning");
     }
-    navigator.clipboard.writeText(link).then(() => {
-      showToast("링크를 복사했습니다.", "success");
-    });
+    navigator.clipboard.writeText(link).then(
+      () => showToast("링크를 복사했습니다.", "success"),
+      () => showToast("복사하지 못했습니다. 다시 시도해 주세요.", "error")
+    );
   };
 
-  const copyExportJson = () => {
-    const data = exportData();
-    navigator.clipboard.writeText(data).then(() => {
-      showToast("백업 데이터를 복사했습니다. 다른 기기의 '가져오기'에 붙여 넣으세요.", "success");
-    });
+  const copyBackup = () => {
+    navigator.clipboard.writeText(exportData()).then(
+      () => showToast("백업을 복사했습니다. 메모나 메일에 붙여 넣어 보관하세요.", "success"),
+      () => showToast("복사하지 못했습니다. '백업 파일 저장'을 이용해 주세요.", "error")
+    );
   };
 
-  const handleImport = () => {
-    if (importData(importText)) {
-      showToast("데이터를 가져왔습니다.", "success");
-      setShowImport(false);
-      setImportText('');
-    } else {
-      showToast("데이터 형식이 올바르지 않습니다.", "error");
+  const saveBackupFile = () => {
+    const url = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tennis-mate-${new Date().toLocaleDateString('sv')}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  const handleImport = (text: string) => {
+    const backup = parseBackup(text);
+    if (!backup) {
+      showToast("백업 형식이 아닙니다. 파일이나 붙여 넣은 내용이 잘리지 않았는지 확인해 주세요.", "error");
+      return;
     }
+    const past = backup.past?.matches.length ?? 0;
+    const dropped = mode !== 'LOCAL' && past > 0 ? ` 지난 모임의 경기 ${past}건은 '이 폰에 저장' 방식에서만 가져올 수 있어 빠집니다.` : '';
+    const target = mode === 'LOCAL' ? '이 폰에 있는 기록 전체가' : '지금 모임의 선수와 경기가';
+    if (!window.confirm(`${target} 백업(선수 ${backup.players.length}명, 경기 ${backup.matches.length + (mode === 'LOCAL' ? past : 0)}건)으로 바뀝니다.${dropped} 계속할까요?`)) return;
+    try {
+      importData(backup);
+    } catch (error) {
+      console.error('Failed to import backup:', error);
+      showToast("이 폰의 저장 공간이 부족해 가져오지 못했습니다. 지금 기록은 그대로 있습니다.", "error");
+      return;
+    }
+    showToast("백업을 가져왔습니다.", "success");
+    setShowImport(false);
+    setImportText('');
   };
 
   return (
@@ -105,7 +130,7 @@ export const StatsView: React.FC = () => {
         <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
           <h3 className="font-bold">결과 보내기</h3>
           <ResultShare
-            when={firstDay === lastDay ? firstDay : `${firstDay} ~ ${lastDay}`}
+            when={chosenDay || firstDay === lastDay ? chosenDay || firstDay : `${firstDay} ~ ${lastDay}`}
             place={shortPlace(sessionLocation || results[0].location)}
             ranked={rankPlayers(players, results)}
             players={players}
@@ -229,44 +254,69 @@ export const StatsView: React.FC = () => {
         />
       )}
       {showTennisChat && <TennisRulesChatModal onClose={() => setShowTennisChat(false)} />}
-      {/* Data Sharing */}
-      <div className="bg-surface p-4 rounded-xl border border-line">
-        <h3 className="font-bold text-ink mb-1">다른 기기에서 열기</h3>
-        <p className="text-sm text-ink-soft mb-4">
-          이 기록 전체를 다른 폰의 앱에서 엽니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
-        </p>
-
-        <div className="grid grid-cols-1 gap-3 mb-4">
-          <button onClick={copyShareLink} className="flex items-center justify-center gap-2 bg-court text-white py-3 rounded-lg text-sm font-bold  hover:bg-court-deep transition-colors">
-            <LinkIcon size={16} /> 공유 링크 복사
-          </button>
+      <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
+        <div>
+          <h3 className="font-bold">백업</h3>
+          <p className="mt-1 text-sm text-ink-soft">
+            {mode === 'LOCAL'
+              ? '지난 모임까지 모든 기록을 파일로 남깁니다. 폰을 바꿀 때도 이 파일을 쓰세요.'
+              : '지금 모임의 선수와 경기를 파일로 남깁니다.'}
+          </p>
         </div>
-
+        <button onClick={saveBackupFile} className="w-full h-12 flex items-center justify-center gap-2 bg-court text-white rounded-xl font-bold hover:bg-court-deep transition-colors">
+          <Download size={16} /> 백업 파일 저장
+        </button>
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={copyExportJson} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
+          <button onClick={copyBackup} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-xl text-sm font-bold text-ink-soft">
             <Share2 size={16} /> 백업 복사
           </button>
-          <button onClick={() => setShowImport(!showImport)} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
-            <Download size={16} /> 가져오기
+          <button onClick={() => setShowImport(!showImport)} aria-expanded={showImport} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-xl text-sm font-bold text-ink-soft">
+            <Upload size={16} /> 가져오기
           </button>
         </div>
 
         {showImport && (
-          <div className="mt-4 p-3 bg-surface rounded-lg animate-in fade-in slide-in-from-top-2">
-            <textarea
-              className="w-full bg-surface text-base placeholder:text-ink-mute p-2 rounded border border-line text-ink-soft h-24 mb-2"
-              placeholder="복사한 백업 데이터를 붙여 넣으세요"
-              aria-label="백업 데이터"
-              value={importText}
-              onChange={e => setImportText(e.target.value)}
-            />
-            <button onClick={handleImport} className="w-full bg-line text-ink h-11 rounded-lg font-bold text-sm hover:bg-line-strong">
-              데이터 가져오기
+          <div className="space-y-3 pt-1">
+            <label className="block text-sm font-bold text-ink-soft space-y-1">
+              <span className="block">백업 파일 고르기</span>
+              <input
+                type="file"
+                accept=".json,application/json,text/plain"
+                onChange={async e => {
+                  const input = e.currentTarget;
+                  const file = input.files?.[0];
+                  if (file) handleImport(await file.text());
+                  input.value = '';
+                }}
+                className="block w-full min-h-[44px] text-sm font-normal file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-court-tint file:text-court file:font-bold"
+              />
+            </label>
+            <label className="block text-sm font-bold text-ink-soft space-y-1">
+              <span className="block">또는 복사한 백업 붙여 넣기</span>
+              <textarea
+                className="w-full bg-surface text-base font-normal p-2 rounded-lg border border-line-strong text-ink h-24"
+                value={importText}
+                onChange={e => setImportText(e.target.value)}
+              />
+            </label>
+            <button onClick={() => handleImport(importText)} disabled={!importText.trim()} className="w-full bg-line text-ink h-11 rounded-lg font-bold text-sm hover:bg-line-strong disabled:opacity-50">
+              붙여 넣은 백업 가져오기
             </button>
           </div>
         )}
+      </section>
 
-      </div>
+      <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
+        <div>
+          <h3 className="font-bold">다른 폰에서 열기</h3>
+          <p className="mt-1 text-sm text-ink-soft">
+            링크를 열면 지금 모임이 그 폰에 복사됩니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
+          </p>
+        </div>
+        <button onClick={copyShareLink} className="w-full h-12 flex items-center justify-center gap-2 border border-line-strong rounded-xl font-bold hover:border-court hover:text-court transition-colors">
+          <LinkIcon size={16} /> 공유 링크 복사
+        </button>
+      </section>
     </div>
   );
 };

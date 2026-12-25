@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { Trash2, ArrowUp, ArrowDown, GripVertical, Check, PlayCircle, Shuffle, RotateCcw, AlertTriangle, Undo2 } from 'lucide-react';
 import { Tab, Player } from '../types';
+import { Dialog } from './Dialog';
 
 // Logic to determine sets based on player count
 export const getSetsCount = (activeCount: number) => {
@@ -18,13 +19,18 @@ export const getSetsCount = (activeCount: number) => {
 
 interface Props {
   setTab: (t: Tab) => void;
+  onNewMeeting: () => void;
 }
 
-export const PlayerList: React.FC<Props> = ({ setTab }) => {
-  const { players, matches, mode, sessionActive, getAllPlayers, addPlayer, deletePlayer, reorderPlayers, shufflePlayers, updatePlayerName, generateSchedule, resetData } = useApp();
+export const PlayerList: React.FC<Props> = ({ setTab, onNewMeeting }) => {
+  const { players: everyone, matches, mode, sessionActive, getAllPlayers, addPlayer, deletePlayer, leaveSchedule, reorderPlayers, shufflePlayers, updatePlayerName, generateSchedule, resetData } = useApp();
   const { showToast } = useToast();
+  // Players who left early keep their records but are out of the lineup
+  const players = everyone.filter(p => p.active);
+  const leftEarly = everyone.filter(p => !p.active);
   const [newName, setNewName] = useState('');
-  const [dbPlayers, setDbPlayers] = useState<any[]>([]);
+  const [dbPlayers, setDbPlayers] = useState<Player[] | null>(null); // null = loading
+  const [dbFailed, setDbFailed] = useState(false);
   const [showDbPicker, setShowDbPicker] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -39,29 +45,55 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
   const activeDragIndex = useRef<number | null>(null);
 
   React.useEffect(() => {
-    if ((mode === 'CLOUD' || mode === 'GOOGLE_SHEETS') && showDbPicker) {
-      getAllPlayers()
-        .then(p => setDbPlayers(p))
-        .catch(err => console.error("Failed to load players", err));
-    }
-  }, [mode, showDbPicker, getAllPlayers]);
+    if (mode !== 'LOCAL' && !showDbPicker) return;
+    setDbFailed(false);
+    getAllPlayers()
+      .then(p => setDbPlayers(p))
+      .catch(err => {
+        console.error("Failed to load players", err);
+        setDbFailed(true);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, showDbPicker]);
 
-  // A new Cloud session starts empty, so offer the registered players right away
+  // An empty list: offer the players who came before right away
   React.useEffect(() => {
-    if (mode === 'CLOUD' && sessionActive && players.length === 0) setShowDbPicker(true);
+    if ((mode === 'LOCAL' || sessionActive) && players.length === 0) setShowDbPicker(true);
   }, [mode, sessionActive]);
 
-  const handleAdd = (e: React.FormEvent) => {
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const candidates = (dbPlayers ?? []).filter(dp => !everyone.some(p => p.id === dp.id || sameName(p.name, dp.name)));
+  // On this phone there is nobody to pick until a first meeting is finished
+  const canPick = mode !== 'LOCAL' || candidates.length > 0;
+
+  // One name, or several separated by commas
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newName.trim()) {
-      const name = newName.trim();
-      if (mode === 'CLOUD' && players.some(p => p.name.trim().toLowerCase() === name.toLowerCase())) {
-        showToast(`${name} 선수는 이미 명단에 있습니다.`, "warning");
-        return;
+    const names = [...new Set<string>(newName.split(/[,，、\n]/).map(n => n.trim()).filter(Boolean))];
+    if (names.length === 0) return;
+    const taken = names.filter(name => players.some(p => sameName(p.name, name)));
+    const failed: string[] = [];
+    setNewName('');
+    for (const name of names.filter(n => !taken.includes(n))) {
+      try {
+        await addPlayer(name);
+      } catch {
+        failed.push(name);
       }
-      addPlayer(name).catch(() => showToast("선수를 추가하지 못했습니다. 인터넷 연결을 확인해 주세요.", "error"));
-      setNewName('');
     }
+    if (failed.length > 0) {
+      setNewName(failed.join(', '));
+      showToast("선수를 추가하지 못했습니다. 인터넷 연결을 확인해 주세요.", "error");
+    }
+    if (taken.length > 0) showToast(`${taken.join(', ')}: 이미 명단에 있습니다. 이름이 같은 다른 사람이면 '김민수B'처럼 구분해 주세요.`, "warning");
+  };
+
+  // A one-line field would glue pasted lines together
+  const handlePasteNames = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    if (!/[\n\t]/.test(text.trim())) return;
+    e.preventDefault();
+    setNewName([newName, ...text.split(/[\n\t]/)].map(n => n.trim()).filter(Boolean).join(', '));
   };
 
   const handleMoveUp = (index: number) => {
@@ -116,13 +148,22 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
     const player = players.find(p => p.id === playerId);
     if (!player) return;
 
-    const success = deletePlayer(playerId);
-    if (success) {
-      // Save player to pending deletes for potential restore
+    const inWaiting = matches.some(m => !m.isFinished && [m.teamA.player1Id, m.teamA.player2Id, m.teamB.player1Id, m.teamB.player2Id].includes(playerId));
+    if (inWaiting) {
+      if (!window.confirm(players.length > 4
+        ? `${player.name} 선수를 빼고 남은 경기를 다시 짤까요? 끝난 경기와 진행 중인 경기는 그대로 둡니다.`
+        : `${player.name} 선수를 빼면 4명이 되지 않아 남은 경기가 지워집니다. 계속할까요?`)) return;
+      if (!leaveSchedule(playerId)) {
+        showToast("지금 경기 중인 선수입니다. 경기를 끝낸 뒤에 빼 주세요.", "warning");
+        return;
+      }
       setPendingDeletes(prev => [...prev, player]);
-    } else {
-      showToast("진행 중이거나 예정된 경기에 있는 선수는 삭제할 수 없습니다.", "error");
+      return;
     }
+
+    const success = deletePlayer(playerId);
+    // Save player to pending deletes for potential restore
+    if (success) setPendingDeletes(prev => [...prev, player]);
   };
 
   const handleRestorePlayer = async (player: Player) => {
@@ -135,8 +176,17 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
   };
 
   const handleDoneEdit = () => {
+    if (players.some(p => !p.name.trim())) {
+      showToast("이름이 빈 선수가 있습니다. 이름을 넣어 주세요.", "warning");
+      return;
+    }
+    const repeated = players.find((p, i) => players.some((q, j) => j < i && sameName(p.name, q.name)));
+    if (mode === 'GOOGLE_SHEETS' && repeated) {
+      showToast(`${repeated.name}: 이름이 같은 선수가 있습니다. 시트는 이름으로 선수를 구분하니 다르게 적어 주세요.`, "warning");
+      return;
+    }
     if (pendingDeletes.length > 0) {
-      showToast(`선수 ${pendingDeletes.length}명을 삭제했습니다.`, "success");
+      showToast(`선수 ${pendingDeletes.length}명을 명단에서 뺐습니다.`, "success");
     }
     setPendingDeletes([]);
     setIsEditMode(false);
@@ -198,24 +248,20 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
 
   // Check if there's existing match data (finished matches)
   const hasFinishedMatches = matches.some(m => m.isFinished);
+  const canSchedule = players.length >= 4;
   const hasUnfinishedMatches = matches.some(m => !m.isFinished);
 
   return (
     <div className="space-y-5 pb-24">
       <h2 className="text-2xl">{isEditMode ? '순서와 이름 고치기' : `오늘의 선수 ${players.length}명`}</h2>
 
-      {/* Saved Session Info Banner */}
+      {/* The last meeting is over: lead on to a new one instead of to deleting records */}
       {hasFinishedMatches && !hasUnfinishedMatches && !isEditMode && (
-        <div className="bg-info-tint border border-info/30 rounded-xl p-3">
-          <div className="flex items-start gap-2">
-            <AlertTriangle size={16} className="text-info mt-0.5 shrink-0" />
-            <div className="text-sm">
-              <p className="text-info font-medium">이전 경기 기록이 있습니다.</p>
-              <p className="text-info text-xs mt-1">
-                처음부터 새로 시작하려면 아래의 <span className="text-danger font-medium">모든 데이터 초기화</span>를 누르세요.
-              </p>
-            </div>
-          </div>
+        <div className="bg-info-tint border border-info/30 rounded-xl p-3 pl-4 flex items-center justify-between gap-3">
+          <p className="text-sm text-info">이 모임의 경기가 모두 끝났습니다.</p>
+          <button onClick={onNewMeeting} className="shrink-0 h-11 px-4 bg-surface text-info text-sm font-bold rounded-lg border border-info/30">
+            새 모임 시작
+          </button>
         </div>
       )}
 
@@ -224,24 +270,23 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
         <div className="bg-surface p-4 rounded-xl border border-line space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-bold">선수 추가</h3>
-            {(mode === 'CLOUD' || mode === 'GOOGLE_SHEETS') && (
+            {canPick && (
               <button
                 onClick={() => setShowDbPicker(!showDbPicker)}
+                aria-expanded={showDbPicker}
                 className="h-11 px-3 -my-2 -mr-2 text-sm font-bold rounded-lg text-court hover:bg-court-tint"
               >
-                {showDbPicker ? '목록 닫기' : (mode === 'CLOUD' ? '등록된 선수에서 선택' : '시트에서 선택')}
+                {showDbPicker ? '목록 닫기' : (mode === 'CLOUD' ? '등록된 선수에서 선택' : mode === 'LOCAL' ? '지난 선수에서 선택' : '시트에서 선택')}
               </button>
             )}
           </div>
 
           {/* Global DB Picker */}
-          {(mode === 'CLOUD' || mode === 'GOOGLE_SHEETS') && showDbPicker && (
+          {canPick && showDbPicker && (
             <div className="rounded-lg p-3 max-h-48 overflow-y-auto mb-2 bg-sunken">
               <p className="text-xs text-ink-mute mb-2 px-1">추가할 선수를 누르세요</p>
               <div className="flex flex-wrap gap-2">
-                {dbPlayers
-                  .filter(dp => !players.some(p => p.id === dp.id || p.name.toLowerCase() === dp.name.toLowerCase()))
-                  .map(dp => (
+                {candidates.map(dp => (
                     <button
                       key={dp.id}
                       onClick={async () => {
@@ -253,12 +298,16 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
                           // No need to show additional toast here
                         }
                       }}
-                      className="text-sm bg-surface border border-line-strong px-3 py-2 rounded hover:border-court hover:text-court transition-colors"
+                      className="text-sm bg-surface border border-line-strong px-3 min-h-[44px] rounded-lg hover:border-court hover:text-court transition-colors"
                     >
                       + {dp.name}
                     </button>
                   ))}
-                {dbPlayers.length === 0 && <span className="text-xs text-ink-mute pl-1">불러오는 중이거나 등록된 선수가 없습니다</span>}
+                {candidates.length === 0 && (
+                  <span role="status" className="text-sm text-ink-mute pl-1">
+                    {dbFailed ? '선수 목록을 불러오지 못했습니다. 이름을 직접 넣어 주세요.' : !dbPlayers ? '불러오는 중' : '더 추가할 선수가 없습니다.'}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -268,8 +317,10 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="이름 (예: 김민수)"
-              aria-label="선수 이름"
+              onPaste={handlePasteNames}
+              placeholder="여러 명은 쉼표로 구분"
+              aria-label="선수 이름, 여러 명은 쉼표로 구분"
+              autoComplete="off"
               className="flex-1 min-w-0 placeholder:text-ink-mute bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
             />
             <button type="submit" className="bg-court text-white font-bold px-4 rounded-lg shrink-0">
@@ -279,7 +330,12 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
         </div>
       )}
 
+      {players.length === 0 && (
+        <p className="py-6 text-center text-ink-soft">선수를 4명 이상 추가하면 대진표를 만들 수 있습니다.</p>
+      )}
+
       {/* Control Bar */}
+      {(players.length > 0 || isEditMode) && (<>
       <div className="flex justify-between items-center gap-2">
         <p className="text-sm text-ink-soft">
           {isEditMode ? '끌거나 화살표를 눌러 순서를 바꾸세요' : '이 순서대로 경기에 들어갑니다'}
@@ -381,11 +437,31 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
         ))}
       </div>
 
+      </>)}
+
+      {!isEditMode && leftEarly.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="font-bold">먼저 간 선수</h3>
+          {leftEarly.map(player => (
+            <div key={player.id} className="flex items-center justify-between gap-3 bg-sunken rounded-xl pl-4 pr-2 py-1">
+              <span className="min-w-0 text-ink-soft [overflow-wrap:anywhere]">{player.name}</span>
+              <button
+                onClick={() => addPlayer(player.name, player)}
+                aria-label={`${player.name} 다시 참가`}
+                className="shrink-0 h-11 px-3 text-sm font-bold text-court rounded-lg hover:bg-court-tint"
+              >
+                다시 참가
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Pending Deletes (Removed Players) - shown in edit mode */}
       {isEditMode && pendingDeletes.length > 0 && (
         <div className="bg-danger-tint border border-danger/30 rounded-xl p-3 space-y-2">
           <p className="text-xs text-danger font-bold flex items-center gap-1">
-            <Trash2 size={12} /> 삭제한 선수 ({pendingDeletes.length})
+            <Trash2 size={12} /> 명단에서 뺀 선수 ({pendingDeletes.length})
           </p>
           {pendingDeletes.map((player) => (
             <div
@@ -439,9 +515,10 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
             ) : (
               <button
                 onClick={handleConfirmAndSchedule}
-                className="w-full h-14 bg-court text-white font-bold text-lg rounded-xl hover:bg-court-deep transition-colors"
+                disabled={!canSchedule}
+                className="w-full h-14 bg-court text-white font-bold text-lg rounded-xl hover:bg-court-deep transition-colors disabled:bg-line disabled:text-ink-soft"
               >
-                {players.length < 4 ? `선수 ${4 - players.length}명을 더 추가하세요` : `${getSetsCount(players.length)}경기 대진표 만들기`}
+                {!canSchedule ? `선수 ${4 - players.length}명을 더 추가하세요` : `${getSetsCount(players.length)}경기 대진표 만들기`}
               </button>
             )}
           </div>
@@ -453,12 +530,14 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
                 onClick={() => setShowResetConfirm(true)}
                 className="mx-auto h-11 px-4 text-sm text-ink-mute rounded-lg hover:text-danger hover:bg-danger-tint transition-colors flex items-center justify-center gap-2"
               >
-                <RotateCcw size={15} /> 모든 데이터 초기화
+                <RotateCcw size={15} /> {mode === 'LOCAL' ? '모든 기록 지우기' : '이 모임 비우기'}
               </button>
             ) : (
               <div className="bg-danger-tint border border-danger/30 rounded-xl p-4 animate-in fade-in slide-in-from-top-2">
                 <p className="text-danger text-sm text-center mb-4">
-                  선수, 경기, 기록을 모두 지웁니다. 되돌릴 수 없습니다.
+                  {mode === 'LOCAL'
+                    ? '이 폰에 있는 선수, 경기, 지난 모임 기록을 모두 지웁니다. 되돌릴 수 없으니 기록 탭에서 먼저 백업하세요.'
+                    : `이 폰에 있는 이 모임의 선수와 경기를 지웁니다. 저장하지 않은 경기는 되돌릴 수 없습니다. ${mode === 'CLOUD' ? '공용 기록' : '구글 시트'}에 저장한 경기는 남습니다.`}
                 </p>
                 <div className="flex gap-3">
                   <button
@@ -471,7 +550,7 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
                     onClick={handleReset}
                     className="flex-1 h-11 bg-danger text-white font-bold rounded-lg hover:bg-danger/90"
                   >
-                    초기화
+                    지우기
                   </button>
                 </div>
               </div>
@@ -480,7 +559,7 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
 
           {/* Schedule Overwrite Confirmation Modal (Absolute Centered) */}
           {showScheduleConfirm && (
-            <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+            <Dialog label="이미 만든 대진표가 있습니다" onClose={() => setShowScheduleConfirm(false)} className="flex items-center justify-center bg-ink/40 p-4">
               <div className="bg-surface rounded-2xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95">
                 <div className="flex flex-col items-center text-center space-y-4">
                   <div className="w-12 h-12 bg-warn-tint rounded-full flex items-center justify-center text-warn mb-2">
@@ -522,7 +601,7 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
                   </button>
                 </div>
               </div>
-            </div>
+            </Dialog>
           )}
 
         </>

@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Match, Player } from '../types';
 import { dayLabel, groupByDay, MIN_MATCHES_FOR_RATE, monthKey, monthLabel, RankBy, rankPlayers } from '../utils/records';
 import { AnalyticsView } from './AnalyticsView';
+import { Dialog } from './Dialog';
 import { Leaderboard } from './Leaderboard';
 import { ResultShare } from './ResultShare';
 
@@ -13,7 +14,7 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const getAllRecordsRef = useRef(getAllRecords);
   getAllRecordsRef.current = getAllRecords;
 
-  const [records, setRecords] = useState<{ players: Player[]; matches: Match[] } | null>(null);
+  const [records, setRecords] = useState<{ players: Player[]; matches: Match[]; truncated?: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [month, setMonth] = useState(''); // '' = 전체 기간
@@ -46,7 +47,7 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const days = useMemo(() => groupByDay(matches), [matches]);
 
   return (
-    <div className="fixed inset-0 !mt-0 z-50 bg-paper overflow-y-auto">
+    <Dialog label="지난 기록" onClose={onClose} className="bg-paper overflow-y-auto">
       <div className="max-w-md mx-auto px-4 pb-10">
         <div className="sticky top-0 z-10 -mx-4 px-4 h-14 bg-paper border-b border-line flex items-center justify-between">
           <h2 className="text-xl">지난 기록</h2>
@@ -59,11 +60,16 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <button onClick={() => setAttempt(a => a + 1)} className="h-11 px-5 rounded-lg bg-court text-white font-bold">다시 불러오기</button>
           </div>
         ) : !records ? (
-          <div className="flex justify-center py-16"><Loader2 className="animate-spin text-court" aria-label="불러오는 중" /></div>
+          <p role="status" className="flex justify-center items-center gap-2 py-16 text-ink-soft"><Loader2 className="animate-spin text-court" /> 기록을 불러오는 중</p>
         ) : records.matches.length === 0 ? (
           <p className="text-center text-ink-mute py-16">아직 끝난 경기가 없습니다.</p>
         ) : (
           <div className="pt-5 space-y-6">
+            {records.truncated && (
+              <p className="bg-warn-tint text-warn text-sm rounded-xl p-3">
+                시트에서 최근 100경기만 불러왔습니다. 모두 보려면 연결 방법 3단계의 새 코드로 바꾼 뒤, Apps Script의 배포 관리에서 새 버전으로 다시 배포하세요.
+              </p>
+            )}
             <select
               value={month}
               aria-label="기간"
@@ -148,6 +154,6 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </div>
 
       {playerId && <AnalyticsView initialPlayerId={playerId} allTime onClose={() => setPlayerId(null)} />}
-    </div>
+    </Dialog>
   );
 };

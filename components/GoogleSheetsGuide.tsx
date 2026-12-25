@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { X, Copy, Check } from 'lucide-react';
+import { useToast } from '../context/ToastContext';
+import { Dialog } from './Dialog';
 
 interface GoogleSheetsGuideProps {
     onClose: () => void;
@@ -27,10 +29,8 @@ function doGet(e) {
   const data = sheet.getDataRange().getValues();
   const rows = data.slice(1);
 
-  // Return recent 100 matches (newest first)
-  const recentRows = rows.slice(-100).reverse();
-
-  return ContentService.createTextOutput(JSON.stringify(recentRows))
+  // Return all matches (newest first)
+  return ContentService.createTextOutput(JSON.stringify(rows.reverse()))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -57,13 +57,18 @@ function doPost(e) {
 }`;
 
 export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose }) => {
+    const { showToast } = useToast();
     const [copiedCode, setCopiedCode] = useState(false);
     const [currentStep, setCurrentStep] = useState(1);
 
     const handleCopyCode = () => {
-        navigator.clipboard.writeText(APPS_SCRIPT_CODE);
-        setCopiedCode(true);
-        setTimeout(() => setCopiedCode(false), 2000);
+        navigator.clipboard.writeText(APPS_SCRIPT_CODE).then(
+            () => {
+                setCopiedCode(true);
+                setTimeout(() => setCopiedCode(false), 4000);
+            },
+            () => showToast('복사하지 못했습니다. 위 코드를 직접 골라 복사해 주세요.', 'error')
+        );
     };
 
     const steps = [
@@ -129,7 +134,7 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
             title: 'Tennis Mate에 연결하기',
             content: (
                 <div className="space-y-3">
-                    <ol className="list-decimal pl-5 space-y-2"><li>이 안내를 닫고 복사한 주소를 <strong className="text-ink">웹 앱 주소</strong> 칸에 붙여 넣습니다.</li><li><strong className="text-ink">연결하고 불러오기</strong>를 누릅니다.</li></ol>
+                    <ol className="list-decimal pl-5 space-y-2"><li>이 안내를 닫고 복사한 주소를 <strong className="text-ink">웹 앱 주소</strong> 칸에 붙여 넣습니다.</li><li><strong className="text-ink">연결하기</strong>를 누릅니다.</li></ol>
                     <p>폰에서 쓰려면 주소를 카카오톡이나 메모로 자신에게 보낸 뒤 폰에서 붙여 넣으세요. 한 번 연결하면 다음부터는 바로 쓸 수 있습니다.</p>
                 </div>
             )
@@ -137,10 +142,10 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
     ];
 
     return (
-        <div className="fixed inset-0 z-50 bg-paper overflow-y-auto">
+        <Dialog label="구글 시트 연결 방법" onClose={onClose} className="bg-paper overflow-y-auto">
             <div className="max-w-md mx-auto px-5 pt-4 pb-8">
                 <div className="flex items-center justify-between">
-                    <p className="text-sm text-ink-soft">{steps.length}단계 중 {currentStep}단계</p>
+                    <p role="status" className="text-sm text-ink-soft">{steps.length}단계 중 {currentStep}단계</p>
                     <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-3 flex items-center justify-center rounded-lg text-ink-mute hover:bg-sunken">
                         <X size={20} />
                     </button>
@@ -171,6 +176,6 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
                     </button>
                 </div>
             </div>
-        </div>
+        </Dialog>
     );
 };
