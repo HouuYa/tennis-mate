@@ -156,6 +156,10 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
 
     const handleQeAddNewPlayer = async () => {
         if (!qeNewPlayerName.trim()) return;
+        if (players.some(p => p.name.trim().toLowerCase() === qeNewPlayerName.trim().toLowerCase())) {
+            showToast('이미 등록된 선수입니다. 목록에서 고르세요', 'warning');
+            return;
+        }
         setQeAddingPlayer(true);
         try {
             const { data, error } = await supabase

@@ -24,10 +24,14 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     const { players, matches, mode, getPlayerAllTimeMatches, getAllPlayers } = useApp();
     const [myId, setMyId] = useState<string>('');
     const [rivalId, setRivalId] = useState<string>('');
-    const [dataSource, setDataSource] = useState<'SESSION' | 'ALL_TIME'>('SESSION');
+    const [dataSource, setDataSource] = useState<'SESSION' | 'ALL_TIME'>(
+        () => mode === 'CLOUD' && !matches.some(m => m.isFinished) ? 'ALL_TIME' : 'SESSION'
+    );
     const [allTimeMatches, setAllTimeMatches] = useState<Match[]>([]);
     const [allTimePlayers, setAllTimePlayers] = useState<Player[]>([]);
     const [isLoadingAllTime, setIsLoadingAllTime] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
 
     // Use refs to hold latest function references (they're not useCallback-wrapped in AppContext)
     const getPlayerAllTimeMatchesRef = React.useRef(getPlayerAllTimeMatches);
@@ -42,6 +46,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
             let cancelled = false;
             const fetchData = async () => {
                 setIsLoadingAllTime(true);
+                setLoadFailed(false);
                 try {
                     const promises: Promise<any>[] = [getPlayerAllTimeMatchesRef.current(myId)];
                     if (!allTimePlayersFetchedRef.current) {
@@ -59,6 +64,9 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                 } catch (error) {
                     if (cancelled) return;
                     console.error("[Analytics] Failed to fetch all-time data", error);
+                    // Never show the previous player's matches as this player's record
+                    setAllTimeMatches([]);
+                    setLoadFailed(true);
                 } finally {
                     if (!cancelled) {
                         setIsLoadingAllTime(false);
@@ -71,21 +79,25 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
             // Reset loading flag when switching away from ALL_TIME
             setIsLoadingAllTime(false);
         }
-    }, [dataSource, myId, mode]);
+    }, [dataSource, myId, mode, retryCount]);
 
     // Initial load for all players if ALL_TIME is selected but no myId yet
     React.useEffect(() => {
         if (dataSource === 'ALL_TIME' && mode === 'CLOUD' && !allTimePlayersFetchedRef.current) {
             let cancelled = false;
+            setLoadFailed(false);
             getAllPlayersRef.current().then(p => {
                 if (!cancelled) {
                     setAllTimePlayers(p);
                     allTimePlayersFetchedRef.current = true;
                 }
-            }).catch(console.error);
+            }).catch(error => {
+                console.error(error);
+                if (!cancelled) setLoadFailed(true);
+            });
             return () => { cancelled = true; };
         }
-    }, [dataSource, mode]);
+    }, [dataSource, mode, retryCount]);
 
     // Lock body scroll while this overlay is open (prevents the HTML page scroll from
     // pushing the fixed overlay out of the viewport when Stats page content > viewport height)
@@ -108,11 +120,13 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
     }, [matches]);
 
     const allTimeRecentMatches = useMemo(() => {
-        return [...allTimeMatches]
+        // Results of today's session that are not saved yet belong to the all-time record too
+        const onServer = new Set(allTimeMatches.map(m => m.id));
+        return [...allTimeMatches, ...matches.filter(m => !onServer.has(m.id))]
             .filter(m => m.isFinished && m.teamA && m.teamB)
             .sort((a, b) => b.timestamp - a.timestamp)
             .slice(0, 1000);
-    }, [allTimeMatches]);
+    }, [allTimeMatches, matches]);
 
     const recentMatches = dataSource === 'ALL_TIME' ? allTimeRecentMatches : sessionRecentMatches;
 
@@ -254,6 +268,14 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
             .slice(0, 5); // Top 5
     }, [myStats, activePlayers]);
 
+    // Only players they actually faced, most frequent first
+    const opponents = useMemo(() => activePlayers
+        .map(p => ({ id: p.id, name: p.name, played: myStats?.rivals.get(p.id)?.played ?? 0 }))
+        .filter(p => p.played > 0)
+        .sort((a, b) => b.played - a.played), [activePlayers, myStats]);
+
+    const showFailure = loadFailed && dataSource === 'ALL_TIME';
+
     const rivalStats = useMemo(() => {
         if (!myStats || !rivalId) return null;
         const stats = myStats.rivals.get(rivalId) || { wins: 0, draws: 0, played: 0 };
@@ -335,14 +357,23 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                         </div>
                     )}
 
-                    {!isLoadingAllTime && !myId && (
+                    {!isLoadingAllTime && showFailure && (
+                        <div role="alert" className="text-center p-8 space-y-4">
+                            <p className="text-danger font-medium">전체 기록을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>
+                            <button onClick={() => setRetryCount(c => c + 1)} className="h-11 px-5 rounded-lg bg-court text-white font-bold">
+                                다시 불러오기
+                            </button>
+                        </div>
+                    )}
+
+                    {!isLoadingAllTime && !showFailure && !myId && (
                         <div className="flex flex-col items-center justify-center p-12 text-ink-mute min-h-[200px] text-center">
                             <Users size={48} className="mb-4 opacity-20" />
                             <p className="font-medium text-ink-soft">위에서 분석할 선수를 선택하세요.</p>
                         </div>
                     )}
 
-                    {!isLoadingAllTime && myId && (
+                    {!isLoadingAllTime && !showFailure && myId && (
                         <>
                             {/* Summary Cards */}
                             <div className="grid grid-cols-2 gap-3">
@@ -354,10 +385,10 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                 <div className="bg-surface p-4 rounded-xl border border-line flex flex-col items-center justify-center text-center">
                                     <span className="text-ink-mute text-xs font-bold mb-1">승률</span>
                                     <span className={`text-3xl font-bold ${getWinRateColor(myStats?.wins ?? 0, myWinRate.effectivePlayed)}`}>
-                                        {myWinRate.rate}%
+                                        {myWinRate.effectivePlayed ? `${myWinRate.rate}%` : '-'}
                                     </span>
                                     <span className="text-xs text-ink-mute">
-                                        {myStats?.wins ?? 0}승 {(myStats?.draws ?? 0) > 0 ? `· ${myStats.draws}무` : ''}
+                                        {myStats?.wins ?? 0}승 {(myStats?.draws ?? 0) > 0 ? `${myStats?.draws}무 ` : ''}{myWinRate.effectivePlayed - (myStats?.wins ?? 0)}패
                                     </span>
                                 </div>
                             </div>
@@ -449,9 +480,9 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                     onChange={(e) => setRivalId(e.target.value)}
                                     className="w-full bg-surface text-ink p-2 rounded-lg border border-line outline-none text-base mb-4"
                                 >
-                                    <option value="">상대 선수를 선택하세요</option>
-                                    {activePlayers.filter(p => p.id !== myId).map(p => (
-                                        <option key={p.id} value={p.id}>{p.name}</option>
+                                    <option value="">{opponents.length ? '상대 선수를 선택하세요' : '맞붙은 상대가 없습니다'}</option>
+                                    {opponents.map(p => (
+                                        <option key={p.id} value={p.id}>{p.name} ({p.played}경기)</option>
                                     ))}
                                 </select>
 
@@ -470,7 +501,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                         <div className="flex flex-col items-center z-10">
                                             <div className="text-xs text-ink-mute mb-1">승률</div>
                                             <div className="text-xl font-bold text-ink mb-1">
-                                                {rivalStats.winRate}%
+                                                {rivalStats.played > rivalStats.draws ? `${rivalStats.winRate}%` : '-'}
                                             </div>
                                             <div className="text-xs text-ink-mute">{rivalStats.played}경기</div>
                                         </div>

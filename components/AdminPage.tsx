@@ -218,7 +218,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setLoading(true);
     try {
       const [playersRes, sessionsRes] = await Promise.all([
-        supabase.from('players').select('*').order('name'),
+        supabase.from('players').select('*').order('name').order('created_at'),
         supabase.from('sessions').select('*').order('played_at', { ascending: false })
       ]);
 
@@ -694,15 +694,6 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                   </div>
                 ))}
               </div>
-
-              <button
-                onClick={() => setShowConfirmModal(true)}
-                disabled={committing}
-                className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                변경 {pendingOps.length}건 적용하기
-              </button>
             </div>
           )}
         </div>
@@ -880,17 +871,23 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                   </div>
                 ))}
               </div>
-
-              <button
-                onClick={() => setShowConfirmModal(true)}
-                disabled={committing}
-                className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                변경 {pendingOps.length}건 적용하기
-              </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* 병합·수정은 여기서 적용해야 저장되므로 항상 보이게 둔다 */}
+      {pendingOps.length > 0 && (
+        <div className="sticky z-10 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 px-4 py-3 bg-paper border-t border-line space-y-2">
+          <p className="text-sm text-warn text-center">아직 저장되지 않았습니다. 적용해야 반영됩니다.</p>
+          <button
+            onClick={() => setShowConfirmModal(true)}
+            disabled={committing}
+            className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
+            변경 {pendingOps.length}건 적용하기
+          </button>
         </div>
       )}
 

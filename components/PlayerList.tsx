@@ -21,7 +21,7 @@ interface Props {
 }
 
 export const PlayerList: React.FC<Props> = ({ setTab }) => {
-  const { players, matches, mode, getAllPlayers, addPlayer, deletePlayer, reorderPlayers, shufflePlayers, updatePlayerName, generateSchedule, resetData } = useApp();
+  const { players, matches, mode, sessionActive, getAllPlayers, addPlayer, deletePlayer, reorderPlayers, shufflePlayers, updatePlayerName, generateSchedule, resetData } = useApp();
   const { showToast } = useToast();
   const [newName, setNewName] = useState('');
   const [dbPlayers, setDbPlayers] = useState<any[]>([]);
@@ -46,10 +46,20 @@ export const PlayerList: React.FC<Props> = ({ setTab }) => {
     }
   }, [mode, showDbPicker, getAllPlayers]);
 
+  // A new Cloud session starts empty, so offer the registered players right away
+  React.useEffect(() => {
+    if (mode === 'CLOUD' && sessionActive && players.length === 0) setShowDbPicker(true);
+  }, [mode, sessionActive]);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (newName.trim()) {
-      addPlayer(newName.trim());
+      const name = newName.trim();
+      if (mode === 'CLOUD' && players.some(p => p.name.trim().toLowerCase() === name.toLowerCase())) {
+        showToast(`${name} 선수는 이미 명단에 있습니다.`, "warning");
+        return;
+      }
+      addPlayer(name).catch(() => showToast("선수를 추가하지 못했습니다. 인터넷 연결을 확인해 주세요.", "error"));
       setNewName('');
     }
   };

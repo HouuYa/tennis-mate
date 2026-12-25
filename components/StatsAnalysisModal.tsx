@@ -23,13 +23,15 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
   // Handle ESC key to close modal
   useEscapeKey(onClose);
 
+  const hasFinished = matches.some(m => m.isFinished);
+
   const handleAnalyzeStats = async () => {
     setLoading(true);
     try {
       const analysis = await generateAIAnalysis(players, matches);
       setStatsAnalysis(analysis);
     } catch (error: unknown) {
-      showToast('분석하지 못했습니다. API 키와 인터넷 연결을 확인해 주세요.', 'error');
+      showToast(error instanceof Error ? error.message : '분석하지 못했습니다. 다시 시도해 주세요.', 'error');
       console.error('Analysis error:', error instanceof Error ? error.message : error);
     } finally {
       setLoading(false);
@@ -59,7 +61,7 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
           <div className="space-y-4">
             <button
               onClick={handleAnalyzeStats}
-              disabled={loading}
+              disabled={loading || !hasFinished}
               className="w-full bg-court hover:bg-court/90 px-4 py-3 rounded-lg text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -83,7 +85,7 @@ export const StatsAnalysisModal: React.FC<StatsAnalysisModalProps> = ({
               <div className="text-center py-12">
                 <BarChart3 size={48} className="mx-auto mb-4 text-court opacity-50" />
                 <p className="text-sm text-ink-mute">
-                  오늘의 MVP, 잘 맞는 짝, 경기 흐름을 AI가 정리합니다.
+                  {hasFinished ? '오늘의 MVP, 잘 맞는 짝, 경기 흐름을 AI가 정리합니다.' : '이번 모임에 끝난 경기가 없습니다. 경기를 마친 뒤 이용하세요.'}
                 </p>
               </div>
             )}

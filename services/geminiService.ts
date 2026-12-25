@@ -192,23 +192,27 @@ export const generateAIAnalysis = async (
   const apiKey = userApiKey || getStoredApiKey() || import.meta.env.VITE_GEMINI_API_KEY;
 
   if (!apiKey) {
-    return "API Key is missing. Please set your Gemini API key in settings.";
+    throw new Error("Gemini API 키가 없습니다. 키를 먼저 등록해 주세요.");
   }
 
   const ai = new GoogleGenAI({ apiKey });
 
   // Prepare data summary for the model
+  const finished = matches.filter(m => m.isFinished);
+  const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
   const dataSummary = {
-    totalMatches: matches.length,
+    totalMatches: finished.length,
     players: players.map(p => ({
       name: p.name,
       matches: p.stats.matchesPlayed,
       winRate: p.stats.matchesPlayed > 0 ? (p.stats.wins / p.stats.matchesPlayed).toFixed(2) : 0,
       gameDiff: p.stats.gamesWon - p.stats.gamesLost
     })).sort((a,b) => parseFloat(b.winRate as string) - parseFloat(a.winRate as string)),
-    recentMatches: matches.slice(0, 5).map(m => ({
-      score: `${m.scoreA}:${m.scoreB}`,
-      finished: m.isFinished
+    // 짝을 분석할 수 있도록 누가 함께 뛰었는지 보낸다 (최근 50경기)
+    recentMatches: [...finished].sort((a, b) => b.timestamp - a.timestamp).slice(0, 50).map(m => ({
+      teamA: [nameOf(m.teamA.player1Id), nameOf(m.teamA.player2Id)],
+      teamB: [nameOf(m.teamB.player1Id), nameOf(m.teamB.player2Id)],
+      score: `${m.scoreA}:${m.scoreB}`
     }))
   };
 
@@ -223,20 +227,20 @@ export const generateAIAnalysis = async (
       }
     });
 
-    return response.text || "No analysis available.";
+    return response.text || "분석 결과가 비어 있습니다. 다시 시도해 주세요.";
   } catch (error: unknown) {
     console.error("Gemini API Error:", error instanceof Error ? error.message : error);
 
     // Handle quota exceeded error (429)
     if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.QUOTA_EXCEEDED)) {
-      return "⚠️ **API Quota Exceeded**\n\nYour Gemini API key has reached its usage limit. Please:\n\n1. Visit https://aistudio.google.com/app/apikey\n2. Create a new API key\n3. Update it in Tennis Mate settings\n\nFree tier limits: 15 requests/minute, 1500 requests/day";
+      throw new Error("이 키의 사용 한도를 넘었습니다. 잠시 뒤 다시 시도하거나 다른 키를 넣어 주세요.");
     }
 
     // Handle invalid API key error
     if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.INVALID_KEY)) {
-      return "❌ Invalid API key. Please check your Gemini API key in settings.";
+      throw new Error("API 키가 맞지 않습니다. 키를 다시 확인해 주세요.");
     }
 
-    return "Sorry, I couldn't analyze the match data at this moment.";
+    throw new Error("분석하지 못했습니다. 인터넷 연결과 선택한 AI 모델을 확인해 주세요.");
   }
 };
