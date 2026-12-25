@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
-import { Play, ChevronRight, Loader2, MapPin, Home, Shield, Trophy } from 'lucide-react';
+import { Play, ChevronRight, Loader2, MapPin, Home, Shield } from 'lucide-react';
 import { LocationPicker } from './LocationPicker';
-import { QuickEntryPanel } from './QuickEntryPanel';
 import { SessionSummary, SessionRecord, SessionLocationRecord } from '../types';
 import { supabase } from '../services/supabaseClient';
 
@@ -25,7 +24,6 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
     const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
 
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-    const [showQuickEntry, setShowQuickEntry] = useState(false);
 
     // Check for saved session on mount
     useEffect(() => {
@@ -209,14 +207,6 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
                             모임 시작
                         </button>
 
-                        {/* Quick Entry link — admin only, kept quieter than Start Session */}
-                        <button
-                            onClick={() => setShowQuickEntry(true)}
-                            className="w-full h-12 text-ink-soft border border-line text-sm rounded-xl flex items-center justify-center gap-2 hover:bg-surface hover:text-ink transition-colors"
-                        >
-                            <Trophy size={16} />
-                            지난 경기 한꺼번에 입력 (관리자)
-                        </button>
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -251,34 +241,28 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
                 )}
             </div>
 
-            {/* Bottom Actions */}
-            <div className="flex items-center justify-between w-full">
+            {/* 관리자 기능은 이 버튼 하나로 들어간다 */}
+            {onAdminClick && (
                 <button
-                    onClick={handleBackToModeSelection}
-                    className="flex items-center gap-2 py-3 text-ink-mute hover:text-ink transition-colors text-sm"
+                    onClick={onAdminClick}
+                    className="w-full bg-surface border border-line rounded-xl p-4 flex items-center gap-3 text-left hover:border-court transition-colors"
                 >
-                    <Home size={16} />
-                    <span>저장 방식 다시 고르기</span>
+                    <Shield size={20} className="shrink-0 text-court" />
+                    <span className="flex-1">
+                        <span className="block font-bold">관리자</span>
+                        <span className="block text-xs text-ink-mute mt-0.5">지난 경기 입력, 선수·모임 정리</span>
+                    </span>
+                    <ChevronRight size={18} className="shrink-0 text-ink-mute" />
                 </button>
-                {onAdminClick && (
-                    <button
-                        onClick={onAdminClick}
-                        className="flex items-center gap-1 py-3 text-ink-mute hover:text-court transition-colors text-sm"
-                    >
-                        <Shield size={14} />
-                        <span>관리자</span>
-                    </button>
-                )}
-            </div>
-
-            {/* Quick Entry Modal */}
-            {showQuickEntry && (
-                <div className="fixed inset-0 !mt-0 bg-ink/40 z-[60] flex items-center justify-center p-4">
-                    <div className="bg-surface rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-line">
-                        <QuickEntryPanel onClose={() => setShowQuickEntry(false)} />
-                    </div>
-                </div>
             )}
+
+            <button
+                onClick={handleBackToModeSelection}
+                className="self-start flex items-center gap-2 py-3 text-ink-mute hover:text-ink transition-colors text-sm"
+            >
+                <Home size={16} />
+                <span>저장 방식 다시 고르기</span>
+            </button>
 
             {/* Confirmation Dialog */}
             {showConfirmDialog && (

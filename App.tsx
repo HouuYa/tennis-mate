@@ -121,7 +121,7 @@ const MainLayout = () => {
                 onClick={() => setActiveTab(Tab.ADMIN)}
                 className={`h-11 px-2.5 flex items-center gap-1 text-sm rounded-lg transition-colors hover:bg-sunken ${activeTab === Tab.ADMIN ? 'text-court font-bold' : 'text-ink-soft'}`}
               >
-                <Shield size={15} /> 관리
+                <Shield size={15} /> 관리자
               </button>
             )}
             <button
