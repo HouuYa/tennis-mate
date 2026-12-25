@@ -5,10 +5,11 @@
 ### 1. Supabase 프로젝트 설정
 1. [Supabase](https://supabase.com)에서 새 프로젝트 생성
 2. SQL Editor에서 [`supabase_schema.sql`](./supabase_schema.sql) 실행
-3. Project Settings → API에서 URL과 anon key 복사
+3. 이어서 [`supabase/migrations/`](./supabase/migrations)의 파일을 날짜순으로 실행 (공개 삭제 권한을 거두는 내용이 들어 있어 건너뛰면 안 됩니다)
+4. Project Settings → API Keys에서 URL, anon 키, Secret 키(`sb_secret_...`) 복사
 
 ### 2. Google Gemini API (선택사항)
-AI 코치 기능 사용 시 [Google AI Studio](https://makersuite.google.com/app/apikey)에서 API 키 발급
+AI 코치는 사용자가 [Google AI Studio](https://aistudio.google.com/app/apikey)에서 받은 키를 앱에 직접 넣어 씁니다. 배포할 때 준비할 것은 없습니다.
 
 ---
 
@@ -47,6 +48,7 @@ Netlify가 `netlify.toml`을 자동 감지합니다:
 | `ADMIN_ID` | Admin 로그인 ID (예: `admin`) | Production, Deploy Previews |
 | `ADMIN_PASSWORD` | 강력한 비밀번호 (8자 이상 권장) | Production, Deploy Previews |
 | `ADMIN_JWT_SECRET` | 랜덤 문자열 32자 이상 (아래 생성 방법 참고) | Production, Deploy Previews |
+| `SUPABASE_SECRET_KEY` | Supabase Secret 키 (`sb_secret_...`). 관리자 수정과 삭제에 사용 | Production, Deploy Previews |
 
 **`ADMIN_JWT_SECRET` 생성 방법:**
 ```bash
@@ -59,10 +61,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 출력된 문자열을 복사하여 사용하세요.
 
-#### 선택사항 - AI 코치
-| Variable | Value | Scopes |
-|----------|-------|--------|
-| `VITE_GEMINI_API_KEY` | Google Gemini API 키 | All |
+> [!CAUTION]
+> `VITE_GEMINI_API_KEY`는 Netlify에 넣지 마세요. `VITE_`로 시작하는 값은 웹사이트 파일에 그대로 들어가므로 방문자가 키를 꺼내 쓸 수 있습니다.
 
 ### Step 4: 배포
 1. **Deploy site** 클릭
@@ -75,11 +75,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 ### ❌ Admin 로그인 시 "Server configuration error"
 
-**원인**: `ADMIN_ID`, `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET` 환경변수 누락
+**원인**: `ADMIN_ID`, `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET` 환경변수 누락. 로그인은 되는데 적용할 때 나오면 `SUPABASE_SECRET_KEY` 누락
 
 **해결**:
 1. Netlify Dashboard → Site configuration → Environment variables
-2. 위의 3개 변수 추가
+2. 빠진 변수 추가
 3. **Deploys** → **Trigger deploy** → **Clear cache and deploy site**
 
 ### ❌ 빌드 실패 - "Failed to resolve entry"
@@ -105,19 +105,11 @@ Deploys → Trigger deploy → Clear cache and deploy site
 2. URL과 `anon` public key가 올바른지 확인 (Service Role Key가 아님!)
 3. Netlify 환경변수에 올바르게 입력되었는지 확인
 
-### ❌ Admin 페이지에서 데이터 삭제 불가
+### ❌ 관리자 화면에서 수정이나 삭제가 안 됨
 
-**원인**: Supabase RLS DELETE 정책 누락
+**원인**: `SUPABASE_SECRET_KEY`가 없거나 잘못되었습니다.
 
-**해결**: Supabase SQL Editor에서 실행
-```sql
--- 각 테이블에 DELETE 정책 추가 (예시: players)
-DROP POLICY IF EXISTS "Allow public delete access" ON public.players;
-CREATE POLICY "Allow public delete access" ON public.players FOR DELETE USING (true);
-
--- sessions, session_players, matches 테이블도 동일하게 설정
-```
-전체 SQL: [`supabase_schema.sql`](./supabase_schema.sql) 참고
+**해결**: Netlify 환경 변수에 Secret 키를 넣고 다시 배포하세요. DB에 공개 삭제 권한을 추가하면 누구나 선수와 모임을 지울 수 있게 되니 그 방법은 쓰지 마세요.
 
 ---
 
@@ -125,7 +117,7 @@ CREATE POLICY "Allow public delete access" ON public.players FOR DELETE USING (t
 
 ### 1. 기본 개발 (Frontend만)
 ```bash
-# .env 파일 생성
+# .env.local 파일 (.env.local.example을 복사해 작성)
 VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_anon_key
 VITE_GEMINI_API_KEY=your_gemini_key
@@ -147,7 +139,7 @@ netlify login
 # 프로젝트 링크 (최초 1회)
 netlify link
 
-# .env 파일 (동일)
+# .env.local 파일
 VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_anon_key
 VITE_GEMINI_API_KEY=your_gemini_key
@@ -156,6 +148,7 @@ VITE_GEMINI_API_KEY=your_gemini_key
 ADMIN_ID=admin
 ADMIN_PASSWORD=test123
 ADMIN_JWT_SECRET=your_local_secret
+SUPABASE_SECRET_KEY=your_secret_key
 
 # 개발 서버 실행 (Frontend + Functions)
 netlify dev
@@ -174,7 +167,8 @@ netlify dev
 | `ADMIN_ID` | 서버 | ✅ | Admin 로그인 ID |
 | `ADMIN_PASSWORD` | 서버 | ✅ | Admin 비밀번호 |
 | `ADMIN_JWT_SECRET` | 서버 | ✅ | JWT 서명 키 (32자+) |
-| `VITE_GEMINI_API_KEY` | 클라이언트 | 선택 | AI 코치용 Gemini API 키 |
+| `SUPABASE_SECRET_KEY` | 서버 | ✅ | 관리자 수정과 삭제 |
+| `VITE_GEMINI_API_KEY` | 클라이언트 | 로컬 전용 | 내 컴퓨터에서 AI를 시험할 때만 사용. 배포 환경에는 넣지 않음 |
 
 **주의**:
 - `VITE_` 접두사 = 클라이언트 JS 번들에 포함됨 (공개)
@@ -196,8 +190,8 @@ netlify dev
 - ❌ 예측 가능한 문자열 금지
 
 ### Supabase RLS
-- ⚠️ 현재 설정: 모든 CRUD 작업 공개 허용 (`USING (true)`)
-- ⚠️ 의도적 설계: Guest Mode 호환 (소규모 신뢰 그룹 전제)
+- ⚠️ 조회, 추가, 경기 수정과 삭제는 공개되어 있습니다. 회원 가입 없이 쓰는 소규모 모임을 전제로 한 설정입니다
+- ✅ 선수와 모임 삭제, 모임 정보 수정은 관리자만 할 수 있습니다
 - 🔒 프로덕션 강화: Supabase Auth 도입 + RLS 정책 변경
 
 ---

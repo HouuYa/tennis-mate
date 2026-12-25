@@ -164,7 +164,7 @@ function getOrCreateMatchesSheet() {
 }
 
 /**
- * GET 요청: 최근 100경기 데이터 반환
+ * GET 요청: 저장된 모든 경기 반환 (최신순)
  * Tennis Mate가 시트를 처음 로드할 때 호출됩니다
  */
 function doGet(e) {
@@ -175,11 +175,11 @@ function doGet(e) {
     // 헤더 제거 (첫 번째 행)
     const rows = data.slice(1);
 
-    // 최근 100경기만 반환 (최신순)
-    const recentRows = rows.slice(-100).reverse();
+    // 최신 경기가 앞에 오도록 뒤집기
+    const allRows = rows.reverse();
 
     return ContentService
-      .createTextOutput(JSON.stringify(recentRows))
+      .createTextOutput(JSON.stringify(allRows))
       .setMimeType(ContentService.MimeType.JSON);
 
   } catch (error) {
@@ -194,7 +194,7 @@ function doGet(e) {
 
 /**
  * POST 요청: 새 경기 기록 추가
- * Tennis Mate가 세션 종료 시 호출됩니다
+ * 경기를 저장할 때 호출됩니다
  */
 function doPost(e) {
   // 동시 요청 방지를 위한 Lock
@@ -341,25 +341,17 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 ### 🔗 **4단계: Tennis Mate에 URL 등록**
 
 1. Tennis Mate 앱으로 돌아갑니다
-2. **모드 선택** 화면에서 **📊 Google Sheets Mode** 클릭
-3. **설정** 화면이 나타나면:
-   - Web App URL 입력란에 복사한 URL **붙여넣기** (Ctrl+V)
-   - **연결 테스트** 버튼 클릭
+2. 첫 화면에서 **내 구글 시트에 저장**을 누릅니다
+3. **웹 앱 주소(URL)** 칸에 복사한 주소를 붙여 넣습니다
+4. **연결하기**를 누릅니다
 
-![Tennis Mate URL 입력](./files/step4-tennis-mate-setup.png)
-<!-- 실제 스크린샷으로 교체 필요 -->
+폰에서 쓰려면 주소를 카카오톡이나 메모로 자신에게 보낸 뒤 폰에서 붙여 넣으세요.
 
 ### ✅ **5단계: 연결 확인**
 
-**연결 성공 시**:
-- ✅ "Connection successful!" 메시지
-- Google Sheets에서 최근 100경기 데이터 자동 로드
-- 선수 목록이 표시됩니다
+연결되면 "구글 시트에 연결했습니다"라는 안내와 함께 모임 시작 화면이 나옵니다. 주소가 잘못되었다면 입력 칸 아래에 이유와 해결 방법이 표시됩니다.
 
-**처음 연결 시 (빈 시트)**:
-- ✅ "연결 성공" 메시지는 뜨지만 선수가 없을 수 있습니다
-- **"새 세션 시작"** 버튼 클릭
-- 샘플 선수 5명 (Nadal, Federer 등) 자동 생성
+새 시트라면 선수 목록이 비어 있는 것이 정상입니다. 날짜와 장소를 정하고 모임을 시작한 뒤 선수를 추가하세요.
 
 ---
 
@@ -369,19 +361,18 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 
 #### Tennis Mate 사용법
 
-1. **Players 탭**: 선수 추가/편집
-2. **Match 탭**: 경기 생성 및 점수 입력
-3. **Stats 탭**: 통계 및 리더보드 확인
-4. **세션 종료**: "End Session" 클릭 시 모든 경기가 Google Sheets에 **일괄 저장**
+1. **선수** 화면에서 선수를 추가하고 대진표를 만듭니다
+2. **경기** 화면에서 점수를 입력합니다
+3. **모임 마치기**를 누르면 경기가 시트에 한꺼번에 저장됩니다. 중간에 **지금 저장**을 눌러도 됩니다
+4. **기록** 화면에서 순위와 지난 기록을 봅니다
+
+저장하기 전의 경기는 폰에 보관되므로 새로고침해도 사라지지 않습니다.
 
 #### Google Sheets에서 확인
 
 1. Google Sheets로 돌아가기
 2. **"Matches"** 탭 클릭
 3. 경기 기록이 행별로 저장된 것을 확인!
-
-![저장된 데이터 예시](./files/step6-saved-data.png)
-<!-- 실제 스크린샷으로 교체 필요 -->
 
 ---
 
@@ -413,19 +404,18 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 4. **새 버전 배포** 클릭
 5. 새 URL을 복사하여 Tennis Mate에 입력
 
-![액세스 권한 수정](./files/faq-access-permission.png)
-<!-- 실제 스크린샷으로 교체 필요 -->
-
 ---
 
-#### ❌ Q3. "연결 성공" 메시지 후 화면이 멈춰요
+#### ❌ Q3. 경기가 100개가 넘는데 최근 100경기만 보여요
 
-**원인**: 새 시트라서 데이터가 비어있을 때 발생합니다.
+**원인**: 2026년 12월 전에 안내하던 코드는 최근 100경기까지만 보내 줍니다. 시트에는 모두 그대로 있습니다.
 
 **해결책**:
-1. **"Start New Session"** 버튼 클릭
-2. 샘플 선수 5명이 자동 생성됩니다
-3. 이제 정상적으로 사용 가능!
+1. Apps Script 편집기에서 코드를 지우고 [2단계](#2-2-tennis-mate-코드-붙여넣기)의 새 코드를 붙여 넣은 뒤 저장
+2. **배포** → **배포 관리** → **✏️ 수정**
+3. 버전을 **새 버전**으로 바꾸고 **배포** 클릭
+
+이렇게 하면 주소가 그대로라 앱에서 다시 연결하지 않아도 됩니다.
 
 ---
 
@@ -447,20 +437,19 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 3. **배포** → **배포 관리**
 4. 기존 배포의 URL을 복사
 
-![URL 재확인](./files/faq-find-url.png)
-<!-- 실제 스크린샷으로 교체 필요 -->
+---
+
+#### ❌ Q6. 저장이 느려요
+
+경기가 많으면 저장하는 데 몇 초 더 걸립니다. "구글 시트에 저장 중" 화면이 떠 있는 동안에는 창을 닫지 마세요.
+
+저장에 실패한 경기는 폰에 남습니다. 인터넷 연결을 확인하고 **지금 저장**을 다시 누르세요.
 
 ---
 
-#### ❌ Q6. 저장이 느려요 / "Saving..." 화면이 오래 떠요
+#### ❌ 저장한 경기를 고치고 싶어요
 
-**원인**: Google Apps Script는 동시 요청을 처리하는 데 시간이 걸립니다.
-
-**해결책**:
-- Tennis Mate는 세션 종료 시 **일괄 저장 (Batch Save)**을 사용합니다
-- 경기가 많을수록 저장 시간이 길어질 수 있습니다 (보통 5-15초)
-- "Saving..." 화면이 뜰 때는 **기다려주세요** (창을 닫지 마세요!)
-- 저장이 완료되면 자동으로 완료 메시지가 표시됩니다
+앱은 시트에 줄을 추가하기만 합니다. 이미 저장한 경기는 `Matches` 탭에서 직접 고치거나 지우세요.
 
 ---
 
@@ -468,11 +457,11 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 
 **답변**: 가능하지만 권장하지 않습니다.
 
-- Google Sheets Mode는 **실시간 동기화**를 지원하지 않습니다
+- 다른 기기에서 입력한 내용이 바로 보이지 않습니다
 - 동시에 여러 기기에서 사용하면 **데이터 충돌**이 발생할 수 있습니다
 - **권장**: 한 기기에서만 경기를 진행하고, 다른 기기에서는 조회만 하세요
 
-> 💡 **실시간 동기화가 필요하면**: Cloud Mode (Supabase)를 사용하세요!
+> 💡 여러 사람이 같은 기록을 보려면 첫 화면에서 **모임 기록 함께 보기**를 고르세요.
 
 ---
 
@@ -499,7 +488,7 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 ### 다음 단계
 
 1. 선수를 추가하고 경기를 시작하세요
-2. 세션이 끝나면 "End Session"을 클릭하여 저장하세요
+2. 모임이 끝나면 **모임 마치기**를 눌러 저장하세요
 3. Google Sheets에서 언제든 데이터를 확인하세요
 4. Excel/CSV로 내보내서 추가 분석도 가능합니다!
 

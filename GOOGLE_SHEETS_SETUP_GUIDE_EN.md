@@ -158,10 +158,10 @@ function doGet(e) {
     const sheet = getOrCreateMatchesSheet();
     const data = sheet.getDataRange().getValues();
     const rows = data.slice(1);
-    const recentRows = rows.slice(-100).reverse();
+    const allRows = rows.reverse(); // newest first
 
     return ContentService
-      .createTextOutput(JSON.stringify(recentRows))
+      .createTextOutput(JSON.stringify(allRows))
       .setMimeType(ContentService.MimeType.JSON);
 
   } catch (error) {
@@ -303,14 +303,15 @@ Once authorized:
 ### 🔗 **Step 4: Register URL in Tennis Mate**
 
 1. Return to the Tennis Mate app.
-2. Select **📊 Google Sheets Mode**.
-3. Paste your URL into the **Web App URL** field.
-4. Click **Test Connection**.
+2. Tap **내 구글 시트에 저장** (Save to my Google Sheet) on the first screen.
+3. Paste your URL into the **웹 앱 주소(URL)** field.
+4. Tap **연결하기** (Connect).
 
 ### ✅ **Step 5: Start Using!**
 
-- **If successful**: "Connection successful!" message appears.
-- **First time use**: Click **"Start New Session"** to create default players and begin!
+- **If successful**: the screen for starting a meetup appears. If not, the reason is shown under the field.
+- **First time use**: the player list is empty. Start a meetup, then add your players.
+- Tap **모임 마치기** (Finish meetup) at the end to save the matches to your sheet.
 
 ---
 
@@ -325,6 +326,10 @@ Once authorized:
 #### ❌ Q2. "Connection Failed" / "403 Forbidden"
 **Cause**: "Who has access" is set to "Only me".
 **Fix**: Update deployment settings to **"Anyone"**.
+
+#### ❌ Q3. Only the latest 100 matches appear in the app
+**Cause**: The code in this guide before December 2026 returned at most 100 matches. Your sheet still has all of them.
+**Fix**: Replace the code with the one in [step 2-2](#2-2-paste-tennis-mate-code), then go to **Deploy → Manage deployments → Edit**, choose **New version** and deploy. The URL stays the same.
 
 ---
 
