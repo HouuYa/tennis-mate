@@ -54,6 +54,20 @@ describe('share link', () => {
         expect(buildShareLink(eight, many, 'https://x.test/').length).toBeLessThan(2500);
     });
 
+    it('keeps which match is on which court; links from before two courts mean one court', () => {
+        const waiting = { scoreA: 0, scoreB: 0, isFinished: false, endTime: undefined };
+        const all = [match(), match({ ...waiting, courtNumber: 0 }), match({ ...waiting, courtNumber: 2 }), match({ ...waiting, courtNumber: 1 })];
+        const link = buildShareLink(players, all, '', '', '', 2);
+        const state = parseShareData(dataOf(link));
+        expect(state.courts).toBe(2);
+        expect(state.matches.map(m => m.courtNumber)).toEqual([1, 0, 2, 1]);
+
+        const { c, ...old } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(dataOf(link).replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0))));
+        expect(c).toEqual([3, 2]);
+        const before = parseShareData(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(old)))));
+        expect([before.courts, ...before.matches.slice(1).map(m => m.courtNumber)]).toEqual([1, 0, 0, 0]);
+    });
+
     it('opens a new link as guest records', () => {
         const win = open(buildShareLink(players, [match()], 'https://x.test/'));
         expect(guest().matches).toHaveLength(1);

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Player, Match, AppState, FeedMessage } from '../types';
 import { APP_STORAGE_KEY } from '../constants';
 import { generateNextMatch, generateSessionSchedule } from '../utils/matchmaking';
+import { assignCourts, getMatchesOnCourt, playerIdsOf } from '../utils/courts';
 import { recalculatePlayerStats } from '../utils/statsUtils';
 import { DataService } from '../services/DataService';
 import { LocalDataService } from '../services/LocalDataService';
@@ -26,6 +27,13 @@ interface AppContextType {
   matches: Match[];
   feed: FeedMessage[];
   activeMatch: Match | null;
+  /** Matches in play, by court */
+  activeMatches: Match[];
+  courts: number;
+  /** False if the match on the second court has a score and must be finished first */
+  changeCourts: (courts: number) => boolean;
+  /** Plans the waiting matches again so that players who are resting now can use the free court */
+  startWithResting: () => void;
   mode: 'LOCAL' | 'CLOUD' | 'GOOGLE_SHEETS' | null;
   switchMode: (mode: 'LOCAL' | 'CLOUD' | 'GOOGLE_SHEETS') => void;
   startCloudSession: (location?: string, playedAt?: string) => Promise<void>;
@@ -112,7 +120,7 @@ const readGuestState = (): AppState => {
       const matches = parsed.matches || [];
       return {
         players: recalculatePlayerStats(players, matches), matches, feed: parsed.feed || [],
-        location: parsed.location || '', date: parsed.date || ''
+        location: parsed.location || '', date: parsed.date || '', courts: parsed.courts
       };
     }
   } catch (e) {
@@ -151,10 +159,15 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   const [feed, setFeed] = useState<FeedMessage[]>(initial.state.feed);
   const [sessionLocation, setSessionLocation] = useState<string>((initial.draft ?? initial.state).location || '');
   const [sessionDate, setSessionDate] = useState<string>((initial.draft ?? initial.state).date || '');
+  const [courts, setCourts] = useState((initial.draft ?? initial.state).courts ?? 1);
   // Where the running Cloud/Sheets session is kept on this phone (null = no session running)
   const [draftKey, setDraftKey] = useState<string | null>(initial.draftKey);
   // Finished matches already on the server
   const [saved, setSaved] = useState<Record<string, string>>(initial.draft?.saved || {});
+
+  // Whenever a court is free, the next match goes on. Doing it here covers finishing, deleting, undoing, loading and importing.
+  const assigned = assignCourts(matches, courts);
+  if (assigned !== matches) setMatches(assigned);
 
   const applyState = (state: AppState) => {
     setPlayers(state.players);
@@ -167,6 +180,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setSaved(draft.saved);
     setSessionLocation(draft.location || '');
     setSessionDate(draft.date || '');
+    setCourts(draft.courts ?? 1);
   };
 
   // Helper function to reset session state
@@ -177,6 +191,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setDraftKey(null);
     setSessionLocation('');
     setSessionDate('');
+    setCourts(1);
   };
 
   const storageWarned = useRef(false);
@@ -189,20 +204,20 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   // Save to local storage on change (ONLY IN LOCAL MODE)
   useEffect(() => {
     if (mode === 'LOCAL' && (players.length > 0 || feed.length > 0)) {
-      dataService.saveState({ players, matches, feed, location: sessionLocation, date: sessionDate }).catch(e => {
+      dataService.saveState({ players, matches, feed, location: sessionLocation, date: sessionDate, courts }).catch(e => {
         console.error('Failed to save guest records', e);
         warnStorageFull();
       });
     }
-  }, [players, matches, feed, sessionLocation, sessionDate, mode, dataService]);
+  }, [players, matches, feed, sessionLocation, sessionDate, courts, mode, dataService]);
 
   // Cloud/Sheets results reach the server only when the session ends, so keep a copy on this phone
   useEffect(() => {
     if (draftKey) {
-      const kept = writeDraft(draftKey, { players, matches, feed, saved, location: sessionLocation, date: sessionDate });
+      const kept = writeDraft(draftKey, { players, matches, feed, saved, location: sessionLocation, date: sessionDate, courts });
       if (!kept) warnStorageFull();
     }
-  }, [draftKey, players, matches, feed, saved, sessionLocation, sessionDate]);
+  }, [draftKey, players, matches, feed, saved, sessionLocation, sessionDate, courts]);
 
   const unsavedMatches = draftKey ? getUnsavedMatches(matches, saved, mode === 'GOOGLE_SHEETS') : [];
 
@@ -238,6 +253,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setSaved({});
     setSessionLocation(location);
     setSessionDate(date);
+    if (!keepPlayers) setCourts(1);
   };
 
   const startSheetsSession = (start: MeetingStart) => {
@@ -280,6 +296,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       applyState(guest);
       setSessionLocation(guest.location || '');
       setSessionDate(guest.date || '');
+      setCourts(guest.courts ?? 1);
     } else {
       setFeed([]);
     }
@@ -334,7 +351,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setFeed(prev => [...prev, createLog(type, content, author)]);
   };
 
-  const activeMatch = matches.find(m => !m.isFinished) || null;
+  const activeMatches = getMatchesOnCourt(matches);
+  const activeMatch = activeMatches[0] ?? null;
 
   const addPlayer = async (name: string, fromDB?: Player) => {
     const sameName = (p: Player) => p.name.trim().toLowerCase() === name.trim().toLowerCase();
@@ -469,9 +487,9 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   const playersHere = players.filter(p => p.active);
 
   const createNextMatch = (): boolean => {
-    if (activeMatch) return false; // Already playing
+    if (activeMatches.length >= courts) return false; // No free court
 
-    const nextParams = generateNextMatch(playersHere, todaysMatches);
+    const nextParams = generateNextMatch(playersHere, todaysMatches, activeMatches.flatMap(playerIdsOf));
     if (!nextParams) {
       addLog('SYSTEM', '경기를 시작하려면 참가 선수가 4명 이상 필요합니다.');
       return false;
@@ -485,7 +503,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       scoreA: 0,
       scoreB: 0,
       isFinished: false,
-      courtNumber: 1
+      courtNumber: 0
     };
 
     setMatches(prev => [...prev, newMatch]); // Append to end
@@ -512,18 +530,43 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     scoreA: 0,
     scoreB: 0,
     isFinished: false,
-    courtNumber: 1
+    courtNumber: 0
   }));
+
+  const changeCourts = (count: number): boolean => {
+    if (count < courts && activeMatches.some(m => m.courtNumber > count && m.scoreA + m.scoreB > 0)) return false;
+    setCourts(count);
+    if (count > courts) {
+      // The matches planned for one court often share players, so plan those not started again
+      const started = matches.some(m => m.isFinished ? !isSheetMatch(m) : m.scoreA + m.scoreB > 0);
+      const kept = matches.filter(m => m.isFinished || started && (m.courtNumber > 0 || m.scoreA + m.scoreB > 0));
+      const waiting = matches.length - kept.length;
+      if (waiting > 0) {
+        setMatches([...kept, ...toMatches(generateSessionSchedule(playersHere, kept.filter(m => !isSheetMatch(m)), waiting, count))]);
+      }
+    }
+    return true;
+  };
+
+  const startWithResting = () => {
+    const kept = matches.filter(m => m.isFinished || m.courtNumber > 0 || m.scoreA + m.scoreB > 0);
+    const played = kept.filter(m => !isSheetMatch(m));
+    const next = generateNextMatch(playersHere, played, activeMatches.flatMap(playerIdsOf));
+    if (!next) return;
+    const [first] = toMatches([next]);
+    const rest = generateSessionSchedule(playersHere, [...played, first], matches.length - kept.length - 1, courts);
+    setMatches([...kept, first, ...toMatches(rest)]);
+  };
 
   const leaveSchedule = (id: string): boolean => {
     const player = players.find(p => p.id === id);
-    const plays = (m: Match) => [m.teamA.player1Id, m.teamA.player2Id, m.teamB.player1Id, m.teamB.player2Id].includes(id);
-    if (!player || (activeMatch && plays(activeMatch))) return false;
+    const plays = (m: Match) => playerIdsOf(m).includes(id);
+    if (!player || activeMatches.some(plays)) return false;
 
-    const kept = matches.filter(m => m.isFinished || m.id === activeMatch?.id);
+    const kept = matches.filter(m => m.isFinished || activeMatches.includes(m));
     const rest = playersHere.filter(p => p.id !== id);
     const scheduled = rest.length >= 4
-      ? generateSessionSchedule(rest, kept.filter(m => !isSheetMatch(m)), matches.length - kept.length)
+      ? generateSessionSchedule(rest, kept.filter(m => !isSheetMatch(m)), matches.length - kept.length, courts)
       : [];
     setMatches([...kept, ...toMatches(scheduled)]);
     // Whoever has played stays in the records
@@ -535,7 +578,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   const generateSchedule = (count: number, overwrite: boolean = false) => {
     // Matches about to be replaced must not count as already scheduled
     const kept = overwrite ? todaysMatches.filter(m => m.isFinished) : todaysMatches;
-    const scheduled = generateSessionSchedule(playersHere, kept, count);
+    const scheduled = generateSessionSchedule(playersHere, kept, count, courts);
     if (scheduled.length === 0) {
       addLog('SYSTEM', '대진표를 만들려면 참가 선수가 4명 이상 필요합니다.');
       return;
@@ -699,6 +742,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setSaved({});
     setSessionLocation('');
     setSessionDate('');
+    setCourts(1);
 
     // In Cloud mode, clear everything and show SessionManager
     if (mode === 'CLOUD') {
@@ -718,7 +762,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   };
 
   const exportData = () => JSON.stringify({
-    players, matches, feed, location: sessionLocation, date: sessionDate,
+    players, matches, feed, location: sessionLocation, date: sessionDate, courts,
     ...(mode === 'LOCAL' && { past: readPast() })
   });
 
@@ -727,11 +771,12 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     applyState({ players: recalculatePlayerStats(backup.players, backup.matches), matches: backup.matches, feed: backup.feed || [] });
     setSessionLocation(backup.location || '');
     setSessionDate(backup.date || '');
+    setCourts(backup.courts === 2 ? 2 : 1);
     addLog('SYSTEM', '기록을 가져왔습니다.');
   };
 
   const getShareableLink = () =>
-    buildShareLink(players, matches, window.location.origin + window.location.pathname, sessionLocation, sessionDate);
+    buildShareLink(players, matches, window.location.origin + window.location.pathname, sessionLocation, sessionDate, courts);
 
   // Sends the matches that are not on the server yet and remembers which ones arrived
   const saveUnsaved = async (send: (pending: Match[]) => Promise<PromiseSettledResult<void>[]>) => {
@@ -757,6 +802,10 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       matches,
       feed,
       activeMatch,
+      activeMatches,
+      courts,
+      changeCourts,
+      startWithResting,
       mode,
       switchMode,
       startCloudSession,

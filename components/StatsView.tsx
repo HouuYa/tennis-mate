@@ -7,11 +7,13 @@ import { sortPlayers } from '../utils/playerUtils';
 import { dayLabel, rankPlayers, shortPlace } from '../utils/records';
 import { isSheetMatch } from '../services/GoogleSheetsDataService';
 import { parseBackup } from '../utils/guestRecords';
+import { downloadJson } from '../utils/download';
 import { BarChart3, Send, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { AnalyticsView } from './AnalyticsView';
 import { Leaderboard } from './Leaderboard';
 import { RecordsView } from './RecordsView';
 import { ResultShare } from './ResultShare';
+import { InstallApp } from './InstallApp';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
 import { StatsAnalysisModal } from './StatsAnalysisModal';
 import { TennisRulesChatModal } from './TennisRulesChatModal';
@@ -94,12 +96,7 @@ export const StatsView: React.FC = () => {
   };
 
   const saveBackupFile = () => {
-    const url = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `tennis-mate-${new Date().toLocaleDateString('sv')}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    downloadJson(exportData(), `tennis-mate-${new Date().toLocaleDateString('sv')}.json`);
   };
 
   const handleImport = (text: string) => {
@@ -341,6 +338,8 @@ export const StatsView: React.FC = () => {
           </div>
         )}
       </section>
+
+      <InstallApp />
     </div>
   );
 };

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { CheckCircle, Trash2, PlayCircle, Edit3, RotateCcw, TrendingUp, Loader2, Minus, Plus } from 'lucide-react';
-import { generateNextMatch } from '../utils/matchmaking';
+import { PLAYERS_FOR_TWO_COURTS, playerIdsOf } from '../utils/courts';
 import { Match, Tab } from '../types';
 import { Dialog } from './Dialog';
 import { getNameWithNumber, getRestingPlayerNames } from '../utils/playerUtils';
@@ -20,8 +20,94 @@ const CourtHalf: React.FC<{ score: number; leading: boolean; names: string[] }> 
   </div>
 );
 
+/** A match in play: the court, the score buttons and the button to end the set */
+const LiveCourt: React.FC<{ match: Match; order: number }> = ({ match, order }) => {
+  const { players, courts, updateMatchScore, finishMatch } = useApp();
+  const { showToast } = useToast();
+  const [isFinishing, setIsFinishing] = useState(false);
+
+  // The live score is kept in the match itself, so it survives a tab change or a refresh
+  const { scoreA, scoreB } = match;
+  const setScoreA = (score: number) => updateMatchScore(match.id, score, scoreB);
+  const setScoreB = (score: number) => updateMatchScore(match.id, scoreA, score);
+
+  const activePlayers = players.filter(p => p.active);
+  const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
+  const namesA = [match.teamA.player1Id, match.teamA.player2Id].map(nameOf);
+  const namesB = [match.teamB.player1Id, match.teamB.player2Id].map(nameOf);
+
+  const handleFinish = async () => {
+    if (isFinishing) return;
+    if (scoreA === 0 && scoreB === 0 && !window.confirm('점수가 0:0입니다. 이대로 세트를 종료할까요?')) return;
+    setIsFinishing(true);
+    try {
+      await finishMatch(match.id, scoreA, scoreB);
+    } catch (error) {
+      showToast('경기 결과를 저장하지 못했습니다. 다시 시도해 주세요.', 'error');
+      console.error('Failed to finish match:', error);
+    } finally {
+      setIsFinishing(false);
+    }
+  };
+
+  return (
+    <section aria-label={courts > 1 ? `${match.courtNumber}번 코트` : '진행 중인 경기'}>
+      <div className="bg-court-deep text-white rounded-3xl p-3 space-y-3">
+        <div className="flex items-center justify-between px-1.5 pt-1 text-sm">
+          <span className="flex items-center gap-2 font-bold"><span className="w-2.5 h-2.5 rounded-full bg-ball" />{courts > 1 ? `${match.courtNumber}번 코트` : '진행 중'}</span>
+          <span>{order}번째 경기</span>
+        </div>
+
+        {/* The court from above: each team on its own side of the net */}
+        <div className="relative bg-court border-2 border-white/60 grid grid-cols-2 min-h-[13.5rem]">
+          <div aria-hidden="true" className="absolute inset-0">
+            <div className="absolute inset-x-0 top-[12.5%] h-0.5 bg-white/40" />
+            <div className="absolute inset-x-0 bottom-[12.5%] h-0.5 bg-white/40" />
+            <div className="absolute inset-y-[12.5%] left-[23%] w-0.5 bg-white/40" />
+            <div className="absolute inset-y-[12.5%] right-[23%] w-0.5 bg-white/40" />
+            <div className="absolute inset-x-[23%] top-1/2 h-0.5 -translate-y-1/2 bg-white/40" />
+            <div className="absolute -inset-y-2 left-1/2 w-1 -translate-x-1/2 rounded-full bg-white" />
+          </div>
+          <CourtHalf
+            score={scoreA}
+            leading={scoreA > scoreB}
+            names={[match.teamA.player1Id, match.teamA.player2Id].map(id => getNameWithNumber(id, players, activePlayers))}
+          />
+          <CourtHalf
+            score={scoreB}
+            leading={scoreB > scoreA}
+            names={[match.teamB.player1Id, match.teamB.player2Id].map(id => getNameWithNumber(id, players, activePlayers))}
+          />
+        </div>
+
+        <p className="sr-only" role="status">{namesA.join(', ')} {scoreA} 대 {scoreB} {namesB.join(', ')}</p>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex gap-2">
+            <button disabled={isFinishing} onClick={() => setScoreA(Math.max(0, scoreA - 1))} aria-label={`${namesA.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
+            <button disabled={isFinishing} onClick={() => setScoreA(scoreA + 1)} aria-label={`${namesA.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
+          </div>
+          <div className="flex gap-2">
+            <button disabled={isFinishing} onClick={() => setScoreB(Math.max(0, scoreB - 1))} aria-label={`${namesB.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
+            <button disabled={isFinishing} onClick={() => setScoreB(scoreB + 1)} aria-label={`${namesB.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
+          </div>
+        </div>
+
+        <button
+          onClick={handleFinish}
+          disabled={isFinishing}
+          aria-label={courts > 1 ? `${match.courtNumber}번 코트 세트 종료` : undefined}
+          className="w-full h-14 bg-white text-ink font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-sunken focus-visible:outline-white transition-colors disabled:opacity-70"
+        >
+          {isFinishing ? <Loader2 className="animate-spin" /> : <CheckCircle size={20} />} {isFinishing ? '저장 중...' : '세트 종료'}
+        </button>
+      </div>
+    </section>
+  );
+};
+
 export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
-  const { matches, activeMatch, players, finishMatch, undoFinishMatch, createNextMatch, generateSchedule, deleteMatch, updateMatchScore, saveAllToSheets, saveAllToCloud, unsavedCount, mode } = useApp();
+  const { matches, activeMatches, courts, changeCourts, startWithResting, players, undoFinishMatch, createNextMatch, generateSchedule, deleteMatch, updateMatchScore, saveAllToSheets, saveAllToCloud, unsavedCount, mode } = useApp();
   const { showToast } = useToast();
   const [planCount, setPlanCount] = useState(0);
   const [editingMatch, setEditingMatch] = useState<string | null>(null);
@@ -29,16 +115,9 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
   const [editScoreB, setEditScoreB] = useState(0);
   const [showEndSessionDialog, setShowEndSessionDialog] = useState(false);
   const [isSavingSession, setIsSavingSession] = useState(false);
-  const [isFinishing, setIsFinishing] = useState(false);
-
-  // The live score is kept in the match itself, so it survives a tab change or a refresh
-  const scoreA = activeMatch?.scoreA ?? 0;
-  const scoreB = activeMatch?.scoreB ?? 0;
-  const setScoreA = (score: number) => activeMatch && updateMatchScore(activeMatch.id, score, scoreB);
-  const setScoreB = (score: number) => activeMatch && updateMatchScore(activeMatch.id, scoreA, score);
 
   const finishedMatches = matches.filter(m => m.isFinished).sort((a, b) => (a.endTime || a.timestamp) - (b.endTime || b.timestamp));
-  const queuedMatches = matches.filter(m => !m.isFinished && m.id !== activeMatch?.id);
+  const queuedMatches = matches.filter(m => !m.isFinished && !activeMatches.includes(m));
 
   // ... (useEffect lines)
 
@@ -46,6 +125,9 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
 
   const activePlayers = players.filter(p => p.active);
   const activeCount = activePlayers.length;
+  const playingIds = activeMatches.flatMap(playerIdsOf);
+  const resting = activePlayers.map((p, i) => ({ id: p.id, label: `P${i + 1}. ${p.name}` })).filter(p => !playingIds.includes(p.id)).map(p => p.label);
+  const freeCourt = Array.from({ length: courts }, (_, i) => i + 1).find(court => activeMatches.every(m => m.courtNumber !== court));
 
   useEffect(() => {
     setPlanCount(activeCount >= 4 ? getSetsCount(activeCount) : 1);
@@ -64,20 +146,8 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
     }
   };
 
-  const handleFinish = async () => {
-    if (activeMatch) {
-      if (isFinishing) return;
-      if (scoreA === 0 && scoreB === 0 && !window.confirm('점수가 0:0입니다. 이대로 세트를 종료할까요?')) return;
-      setIsFinishing(true);
-      try {
-        await finishMatch(activeMatch.id, scoreA, scoreB);
-      } catch (error) {
-        showToast('경기 결과를 저장하지 못했습니다. 다시 시도해 주세요.', 'error');
-        console.error('Failed to finish match:', error);
-      } finally {
-        setIsFinishing(false);
-      }
-    }
+  const handleChangeCourts = (count: number) => {
+    if (count !== courts && !changeCourts(count)) showToast('2번 코트 경기를 끝낸 뒤에 바꿔 주세요.', 'warning');
   };
 
   const handleGenerate = () => {
@@ -137,16 +207,28 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
     if (await saveSession()) showToast('기록을 저장했습니다.', 'success');
   };
 
-  const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
-  const namesA = activeMatch ? [activeMatch.teamA.player1Id, activeMatch.teamA.player2Id].map(nameOf) : [];
-  const namesB = activeMatch ? [activeMatch.teamB.player1Id, activeMatch.teamB.player2Id].map(nameOf) : [];
-
-  const allMatchesFinished = matches.length > 0 && !activeMatch && queuedMatches.length === 0;
+  const allMatchesFinished = matches.length > 0 && activeMatches.length === 0 && queuedMatches.length === 0;
 
   return (
     <div className="pb-24 space-y-6">
 
-      <h2 className="text-2xl">대진표</h2>
+      <div className="flex items-center justify-between gap-3 min-h-[44px]">
+        <h2 className="text-2xl">대진표</h2>
+        {(activeCount >= PLAYERS_FOR_TWO_COURTS || courts > 1) && (
+          <div role="group" aria-label="함께 쓰는 코트 수" className="flex rounded-lg border border-line-strong overflow-hidden">
+            {[1, 2].map(count => (
+              <button
+                key={count}
+                onClick={() => handleChangeCourts(count)}
+                aria-pressed={courts === count}
+                className={`h-11 px-3.5 text-sm font-bold focus-visible:-outline-offset-2 transition-colors ${courts === count ? 'bg-court text-white' : 'bg-surface text-ink-soft hover:bg-sunken'}`}
+              >
+                코트 {count}개
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {unsavedCount > 0 && (
         <div className="flex items-center justify-between gap-3 bg-warn-tint border border-warn/30 rounded-xl py-2 pl-4 pr-2">
@@ -176,62 +258,38 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
           </button>
         </div>
       )}
-      {activeMatch ? (
-        <section>
-          <div className="bg-court-deep text-white rounded-3xl p-3 space-y-3">
-            <div className="flex items-center justify-between px-1.5 pt-1 text-sm">
-              <span className="flex items-center gap-2 font-bold"><span className="w-2.5 h-2.5 rounded-full bg-ball" />진행 중</span>
-              <span>{finishedMatches.length + 1}번째 경기</span>
+      {activeMatches.map((match, i) => (
+        <LiveCourt key={match.id} match={match} order={finishedMatches.length + i + 1} />
+      ))}
+      {activeMatches.length > 0 ? (
+        <>
+          {freeCourt && queuedMatches.length > 0 && (
+            <div className="p-4 space-y-3 bg-sunken rounded-2xl">
+              <p className="text-sm text-ink-soft">
+                <span className="font-bold text-ink">{freeCourt}번 코트</span>는 비어 있습니다. 다음 경기에 나갈 선수가 아직 뛰고 있어 옆 코트가 끝나면 시작합니다.
+              </p>
+              {resting.length >= 4 && (
+                <button
+                  onClick={startWithResting}
+                  className="w-full h-12 px-4 bg-surface border border-line-strong text-ink font-bold rounded-xl hover:border-court hover:text-court transition-colors"
+                >
+                  쉬는 선수끼리 먼저 시작
+                </button>
+              )}
             </div>
-
-            {/* The court from above: each team on its own side of the net */}
-            <div className="relative bg-court border-2 border-white/60 grid grid-cols-2 min-h-[13.5rem]">
-              <div aria-hidden="true" className="absolute inset-0">
-                <div className="absolute inset-x-0 top-[12.5%] h-0.5 bg-white/40" />
-                <div className="absolute inset-x-0 bottom-[12.5%] h-0.5 bg-white/40" />
-                <div className="absolute inset-y-[12.5%] left-[23%] w-0.5 bg-white/40" />
-                <div className="absolute inset-y-[12.5%] right-[23%] w-0.5 bg-white/40" />
-                <div className="absolute inset-x-[23%] top-1/2 h-0.5 -translate-y-1/2 bg-white/40" />
-                <div className="absolute -inset-y-2 left-1/2 w-1 -translate-x-1/2 rounded-full bg-white" />
-              </div>
-              <CourtHalf
-                score={scoreA}
-                leading={scoreA > scoreB}
-                names={[activeMatch.teamA.player1Id, activeMatch.teamA.player2Id].map(id => getNameWithNumber(id, players, activePlayers))}
-              />
-              <CourtHalf
-                score={scoreB}
-                leading={scoreB > scoreA}
-                names={[activeMatch.teamB.player1Id, activeMatch.teamB.player2Id].map(id => getNameWithNumber(id, players, activePlayers))}
-              />
-            </div>
-
-            <p className="sr-only" role="status">{namesA.join(', ')} {scoreA} 대 {scoreB} {namesB.join(', ')}</p>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex gap-2">
-                <button disabled={isFinishing} onClick={() => setScoreA(Math.max(0, scoreA - 1))} aria-label={`${namesA.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
-                <button disabled={isFinishing} onClick={() => setScoreA(scoreA + 1)} aria-label={`${namesA.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
-              </div>
-              <div className="flex gap-2">
-                <button disabled={isFinishing} onClick={() => setScoreB(Math.max(0, scoreB - 1))} aria-label={`${namesB.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
-                <button disabled={isFinishing} onClick={() => setScoreB(scoreB + 1)} aria-label={`${namesB.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
-              </div>
-            </div>
-
+          )}
+          {freeCourt && queuedMatches.length === 0 && resting.length >= 4 && (
             <button
-              onClick={handleFinish}
-              disabled={isFinishing}
-              className="w-full h-14 bg-white text-ink font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-sunken focus-visible:outline-white transition-colors disabled:opacity-70"
+              onClick={() => createNextMatch()}
+              className="w-full h-12 px-6 bg-surface border border-line-strong text-ink font-bold rounded-xl hover:border-court hover:text-court transition-colors"
             >
-              {isFinishing ? <Loader2 className="animate-spin" /> : <CheckCircle size={20} />} {isFinishing ? '저장 중...' : '세트 종료'}
+              {freeCourt}번 코트에서 다음 경기 시작
             </button>
-          </div>
-
-          <p className="mt-3 px-1 text-sm text-ink-soft">
-            쉬는 선수 <span className="font-bold text-ink">{getRestingPlayerNames(activeMatch, activePlayers).join(', ') || '없음'}</span>
+          )}
+          <p className="px-1 text-sm text-ink-soft">
+            쉬는 선수 <span className="font-bold text-ink">{resting.join(', ') || '없음'}</span>
           </p>
-        </section>
+        </>
       ) : !allMatchesFinished && (
         <div className="py-10 px-6 text-center bg-surface border border-line rounded-2xl">
           <p className="mb-4 text-ink-soft">진행 중인 경기가 없습니다.</p>
@@ -253,7 +311,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
             return (
               <div key={match.id} className="flex gap-3 items-start">
                 <div className="w-6 pt-3 shrink-0 text-right text-sm font-bold tabular-nums text-ink-mute">
-                  {finishedMatches.length + (activeMatch ? 2 : 1) + idx}
+                  {finishedMatches.length + activeMatches.length + 1 + idx}
                 </div>
                 <div className="flex-1 min-w-0 bg-surface rounded-xl p-3 pb-1 border border-line">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-center text-sm [word-break:normal] [overflow-wrap:anywhere]">
@@ -269,9 +327,9 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 text-xs text-ink-mute [overflow-wrap:anywhere]">
-                      {restingNames.length > 0 && `쉬는 선수: ${restingNames.join(', ')}`}
+                      {courts === 1 && restingNames.length > 0 && `쉬는 선수: ${restingNames.join(', ')}`}
                     </div>
-                    <button onClick={() => handleDelete(match.id)} aria-label={`${finishedMatches.length + (activeMatch ? 2 : 1) + idx}번째 경기 삭제`} className="w-11 h-11 -mr-3 shrink-0 flex items-center justify-center text-ink-mute hover:text-danger">
+                    <button onClick={() => handleDelete(match.id)} aria-label={`${finishedMatches.length + activeMatches.length + 1 + idx}번째 경기 삭제`} className="w-11 h-11 -mr-3 shrink-0 flex items-center justify-center text-ink-mute hover:text-danger">
                       <Trash2 size={16} />
                     </button>
                   </div>

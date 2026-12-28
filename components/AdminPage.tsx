@@ -4,6 +4,8 @@ import { adminLogin, verifyAdminToken, adminLogout, runAdminOp } from '../servic
 import type { AdminOp } from '../netlify/lib/adminOps';
 import { useToast } from '../context/ToastContext';
 import { QuickEntryPanel } from './QuickEntryPanel';
+import { createAdminBackup } from '../utils/adminBackup';
+import { downloadJson } from '../utils/download';
 import { Shield, Users, Calendar, Edit3, Trash2, Save, X, Plus, ChevronDown, ChevronUp, ArrowLeft, Loader2, Merge, Undo2, AlertTriangle, Check } from 'lucide-react';
 import { Tab } from '../types';
 
@@ -59,6 +61,9 @@ const toAdminOp = (op: PendingOp): AdminOp => {
   }
 };
 
+// 지우거나 합치는 작업은 기록이 사라지므로 적용 전에 백업한다
+const losesData = (op: PendingOp) => op.type === 'merge' || op.type.startsWith('delete-');
+
 let opCounter = 0;
 const nextOpId = () => `op-${++opCounter}`;
 
@@ -88,7 +93,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const [committing, setCommitting] = useState(false);
   const [commitDone, setCommitDone] = useState(0);
   // 놓치지 않도록 사용자가 닫을 때까지 남겨 두는 적용 결과
-  const [commitResult, setCommitResult] = useState<{ message: string; errors: string[] } | null>(null);
+  const [commitResult, setCommitResult] = useState<{ message: string; errors: string[]; backup?: { text: string; fileName: string } } | null>(null);
 
   // Edit state
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
@@ -353,6 +358,22 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
 
     // Snapshot ops to avoid closure issues
     const opsToCommit = [...pendingOps];
+    let backup: { text: string; fileName: string } | undefined;
+    if (opsToCommit.some(losesData)) {
+      try {
+        backup = {
+          text: await createAdminBackup(supabase),
+          fileName: `tennis-mate-전체기록-${new Date().toLocaleString('sv').replace(/[ :]/g, '-')}.json`
+        };
+        downloadJson(backup.text, backup.fileName);
+      } catch (err) {
+        console.error('[Admin] Backup failed:', err);
+        showToast('백업 파일을 만들지 못해 아무것도 바꾸지 않았습니다. 인터넷 연결을 확인하고 다시 적용해 주세요.', 'error', 8000);
+        setCommitting(false);
+        return;
+      }
+    }
+
     let successCount = 0;
     const errors: string[] = [];
 
@@ -382,6 +403,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
         ? `${successCount}건은 적용했고 ${errors.length}건은 실패했습니다.`
         : `변경 ${successCount}건을 모두 적용했습니다.`,
       errors,
+      backup,
     });
 
     setPendingOps([]);
@@ -913,6 +935,14 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
               {commitResult.errors.map((e, i) => <li key={i}>{e}</li>)}
             </ul>
           )}
+          {commitResult.backup && (
+            <>
+              <p className="text-sm text-ink">바꾸기 전 기록을 백업 파일로 내려받았습니다. 파일이 보이지 않으면 확인을 누르기 전에 다시 받으세요.</p>
+              <button onClick={() => downloadJson(commitResult.backup!.text, commitResult.backup!.fileName)} className="w-full h-11 rounded-lg bg-surface border border-line text-ink font-bold">
+                백업 파일 다시 받기
+              </button>
+            </>
+          )}
           <button onClick={() => setCommitResult(null)} className="w-full h-11 rounded-lg bg-surface border border-line text-ink font-bold">
             확인
           </button>
@@ -931,6 +961,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
             <p className="text-sm text-ink-soft">
               다음 {pendingOps.length}건의 변경사항을 데이터베이스에 적용합니다.
               이 작업은 되돌릴 수 없습니다.
+              {pendingOps.some(losesData) && ' 적용하기 전에 지금 기록 전체를 백업 파일로 내려받습니다.'}
             </p>
 
             <div className="space-y-1.5 max-h-60 overflow-y-auto">

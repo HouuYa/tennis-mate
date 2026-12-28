@@ -135,6 +135,38 @@ describe('generateSessionSchedule', () => {
   });
 });
 
+describe('two courts', () => {
+  it.each(SIZES.filter(n => n >= 8))('%i players: pairs of matches share nobody, games within 1, partners vary', n => {
+    const players = makePlayers(n);
+    const count = APP_COUNTS[n] ?? n;
+    const schedule = generateSessionSchedule(players, [], count, 2);
+    for (let i = 0; i + 1 < count; i += 2) {
+      expect(new Set([...idsOf(schedule[i]), ...idsOf(schedule[i + 1])]).size).toBe(8);
+    }
+    expect(spread(gamesPerPlayer(players, schedule))).toBeLessThanOrEqual(1);
+    expect(maxPartnerRepeat(schedule)).toBeLessThanOrEqual(2);
+  });
+
+  it.each([8, 9, 10, 12])('%i players: still fair when planned again in the middle', n => {
+    const players = makePlayers(n);
+    const played = generateSessionSchedule(players, [], 3);
+    const more = generateSessionSchedule(players, toMatches(played), n, 2);
+    expect(new Set([...idsOf(more[0]), ...idsOf(more[1])]).size).toBe(8);
+    expect(spread(gamesPerPlayer(players, [...played, ...more]))).toBeLessThanOrEqual(1);
+  });
+
+  it('fewer than 8 players: the same schedule as on one court', () => {
+    const players = makePlayers(7);
+    expect(generateSessionSchedule(players, [], 7, 2)).toEqual(generateSessionSchedule(players, [], 7));
+  });
+
+  it('does not pick someone who is on the other court', () => {
+    const next = generateNextMatch(makePlayers(9), [], ['p1', 'p2', 'p3', 'p4'])!;
+    expect(idsOf(next).some(id => ['p1', 'p2', 'p3', 'p4'].includes(id))).toBe(false);
+    expect(generateNextMatch(makePlayers(7), [], ['p1', 'p2', 'p3', 'p4'])).toBeNull();
+  });
+});
+
 describe('generateNextMatch', () => {
   it('10 players: called repeatedly, stays within 1 game at every step', () => {
     const players = makePlayers(10);
