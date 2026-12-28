@@ -731,7 +731,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   };
 
   const getShareableLink = () =>
-    buildShareLink(players, matches, window.location.origin + window.location.pathname);
+    buildShareLink(players, matches, window.location.origin + window.location.pathname, sessionLocation, sessionDate);
 
   // Sends the matches that are not on the server yet and remembers which ones arrived
   const saveUnsaved = async (send: (pending: Match[]) => Promise<PromiseSettledResult<void>[]>) => {

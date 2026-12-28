@@ -7,7 +7,7 @@ import { sortPlayers } from '../utils/playerUtils';
 import { dayLabel, rankPlayers, shortPlace } from '../utils/records';
 import { isSheetMatch } from '../services/GoogleSheetsDataService';
 import { parseBackup } from '../utils/guestRecords';
-import { BarChart3, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
+import { BarChart3, Send, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { AnalyticsView } from './AnalyticsView';
 import { Leaderboard } from './Leaderboard';
 import { RecordsView } from './RecordsView';
@@ -54,22 +54,36 @@ export const StatsView: React.FC = () => {
   // Determine if AI Coach should be shown
   const showAICoach = mode !== 'LOCAL'; // Hide in Guest mode
 
-  const copyShareLink = () => {
+  const makeShareLink = (): string | null => {
     let link: string;
     try {
       link = getShareableLink();
     } catch (error) {
       console.error('Failed to build share link:', error);
-      showToast("링크를 만들지 못했습니다. '백업 복사'를 이용해 주세요.", "error");
-      return;
+      showToast("링크를 만들지 못했습니다. '백업 파일 저장'을 이용해 주세요.", "error");
+      return null;
     }
-    if (link.length > 2000) {
-      showToast("기록이 많아 링크가 열리지 않을 수 있습니다. '백업 복사'를 이용해 주세요.", "warning");
+    if (link.length > 4000) {
+      showToast("경기가 많아 링크가 깁니다. 받은 폰에서 열리지 않으면 '백업 파일 저장'을 이용해 주세요.", "warning");
     }
+    return link;
+  };
+
+  const copyShareLink = () => {
+    const link = makeShareLink();
+    if (!link) return;
     navigator.clipboard.writeText(link).then(
-      () => showToast("링크를 복사했습니다.", "success"),
+      () => showToast("링크를 복사했습니다. 이어서 기록할 폰으로 보내세요.", "success"),
       () => showToast("복사하지 못했습니다. 다시 시도해 주세요.", "error")
     );
+  };
+
+  const sendShareLink = () => {
+    const url = makeShareLink();
+    if (!url) return;
+    navigator.share({ title: '테니스 모임 이어서 하기', url }).catch((error: Error) => {
+      if (error.name !== 'AbortError') showToast("보내지 못했습니다. '링크 복사'를 이용해 주세요.", "error");
+    });
   };
 
   const copyBackup = () => {
@@ -136,6 +150,28 @@ export const StatsView: React.FC = () => {
             players={players}
             matches={results}
           />
+        </section>
+      )}
+
+      {players.length > 0 && (
+        <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
+          <div>
+            <h3 className="font-bold">다른 폰에서 이어서 하기</h3>
+            <p className="mt-1 text-sm text-ink-soft">
+              링크를 열면 그 폰에서 지금 모임을 이어서 기록합니다. 두 폰의 기록은 자동으로 합쳐지지 않습니다. 보낸 뒤에는 받은 폰에서만 입력하세요.
+              {mode !== 'LOCAL' && " 받은 폰의 기록은 '이 폰에만 저장' 방식으로 남습니다."}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {'share' in navigator && (
+              <button onClick={sendShareLink} className="flex-1 h-12 flex items-center justify-center gap-2 bg-court text-white rounded-xl font-bold hover:bg-court-deep transition-colors">
+                <Send size={16} /> 링크 보내기
+              </button>
+            )}
+            <button onClick={copyShareLink} className="flex-1 h-12 flex items-center justify-center gap-2 border border-line-strong rounded-xl font-bold hover:border-court hover:text-court transition-colors">
+              <LinkIcon size={16} /> 링크 복사
+            </button>
+          </div>
         </section>
       )}
 
@@ -304,18 +340,6 @@ export const StatsView: React.FC = () => {
             </button>
           </div>
         )}
-      </section>
-
-      <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
-        <div>
-          <h3 className="font-bold">다른 폰에서 열기</h3>
-          <p className="mt-1 text-sm text-ink-soft">
-            링크를 열면 지금 모임이 그 폰에 복사됩니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
-          </p>
-        </div>
-        <button onClick={copyShareLink} className="w-full h-12 flex items-center justify-center gap-2 border border-line-strong rounded-xl font-bold hover:border-court hover:text-court transition-colors">
-          <LinkIcon size={16} /> 공유 링크 복사
-        </button>
       </section>
     </div>
   );
