@@ -56,6 +56,7 @@ interface AppContextType {
   saveAllToSheets: () => Promise<void>;
   saveAllToCloud: () => Promise<void>;
   getPlayerAllTimeMatches: (playerId: string) => Promise<Match[]>;
+  getAllRecords: () => Promise<{ players: Player[]; matches: Match[] }>;
 
   // Unsaved work (Cloud / Google Sheets)
   sessionActive: boolean;
@@ -725,6 +726,18 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       unsavedCount: unsavedMatches.length,
       hasSheetsDraft,
       resumeSheetsDraft,
+      getAllRecords: async () => {
+        const local = matches.filter(m => m.isFinished).map(m => ({ ...m, location: m.location || sessionLocation }));
+        if (mode !== 'CLOUD') return { players, matches: local };
+        const server = await (dataService as SupabaseDataService).getAllRecords();
+        // Today's results that are not saved yet belong here too
+        const savedIds = new Set(server.matches.map(m => m.id));
+        const playerIds = new Set(server.players.map(p => p.id));
+        return {
+          players: [...server.players, ...players.filter(p => !playerIds.has(p.id))],
+          matches: [...server.matches, ...local.filter(m => !savedIds.has(m.id))]
+        };
+      },
       getPlayerAllTimeMatches: async (playerId: string) => {
         if (mode === 'CLOUD') {
           const service = dataService as SupabaseDataService;

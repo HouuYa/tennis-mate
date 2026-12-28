@@ -256,6 +256,36 @@ export class SupabaseDataService implements DataService {
         );
     }
 
+    // Every finished match, dated by its session, plus every registered player
+    async getAllRecords(): Promise<{ players: Player[]; matches: Match[] }> {
+        const PAGE = 1000; // Supabase returns at most 1000 rows per request
+        const rows: any[] = [];
+        for (let page: any[] = [], from = 0; from === 0 || page.length === PAGE; from += PAGE) {
+            page = await executeSupabaseQuery(
+                supabase.from('matches')
+                    .select('*, sessions(played_at, location)')
+                    .eq('is_finished', true)
+                    .order('id')
+                    .range(from, from + PAGE - 1),
+                'Failed to load all matches:'
+            );
+            rows.push(...page);
+        }
+        const matches: Match[] = rows.map((m: any) => ({
+            id: m.id,
+            timestamp: new Date(m.sessions?.played_at ?? m.played_at).getTime(),
+            teamA: m.team_a,
+            teamB: m.team_b,
+            scoreA: Number(m.score_a) || 0,
+            scoreB: Number(m.score_b) || 0,
+            isFinished: true,
+            courtNumber: m.court_number,
+            endTime: new Date(m.end_time ?? m.played_at).getTime(),
+            location: m.sessions?.location ?? undefined
+        }));
+        return { players: await this.getAllPlayers(), matches };
+    }
+
     async getPlayerMatches(playerId: string): Promise<Match[]> {
         // Validate playerId as a UUID to prevent query injection
         const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

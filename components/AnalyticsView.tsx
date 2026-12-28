@@ -20,12 +20,20 @@ class ChartErrorBoundary extends React.Component<
     }
 }
 
-export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
+interface AnalyticsViewProps {
+    onClose: () => void;
+    /** 순위표에서 누른 선수 */
+    initialPlayerId?: string;
+    /** 모임과 상관없이 전체 기간으로 시작 */
+    allTime?: boolean;
+}
+
+export const AnalyticsView = ({ onClose, initialPlayerId = '', allTime = false }: AnalyticsViewProps) => {
     const { players, matches, mode, getPlayerAllTimeMatches, getAllPlayers } = useApp();
-    const [myId, setMyId] = useState<string>('');
+    const [myId, setMyId] = useState<string>(initialPlayerId);
     const [rivalId, setRivalId] = useState<string>('');
     const [dataSource, setDataSource] = useState<'SESSION' | 'ALL_TIME'>(
-        () => mode === 'CLOUD' && !matches.some(m => m.isFinished) ? 'ALL_TIME' : 'SESSION'
+        () => mode === 'CLOUD' && (allTime || !matches.some(m => m.isFinished)) ? 'ALL_TIME' : 'SESSION'
     );
     const [allTimeMatches, setAllTimeMatches] = useState<Match[]>([]);
     const [allTimePlayers, setAllTimePlayers] = useState<Player[]>([]);
@@ -311,7 +319,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                 <div className="max-w-md mx-auto p-4 pb-24 space-y-6">
                     {/* Data Source Toggle & Me Selector */}
                     <div className="bg-surface p-4 rounded-xl border border-line space-y-4">
-                        {mode === 'CLOUD' && (
+                        {mode === 'CLOUD' && matches.length > 0 && (
                             <div>
                                 <label className="text-xs font-bold text-ink-mute block mb-2">분석할 기록</label>
                                 <div className="flex bg-surface rounded-lg p-1 border border-line">
@@ -478,7 +486,7 @@ export const AnalyticsView = ({ onClose }: { onClose: () => void }) => {
                                     value={rivalId}
                                     aria-label="상대 선수"
                                     onChange={(e) => setRivalId(e.target.value)}
-                                    className="w-full bg-surface text-ink p-2 rounded-lg border border-line outline-none text-base mb-4"
+                                    className="w-full bg-surface text-ink p-3 rounded-lg border border-line outline-none text-base mb-4"
                                 >
                                     <option value="">{opponents.length ? '상대 선수를 선택하세요' : '맞붙은 상대가 없습니다'}</option>
                                     {opponents.map(p => (

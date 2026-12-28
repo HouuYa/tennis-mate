@@ -3,6 +3,7 @@ import { supabase } from '../services/supabaseClient';
 import { adminLogin, verifyAdminToken, adminLogout, runAdminOp } from '../services/adminAuthService';
 import type { AdminOp } from '../netlify/lib/adminOps';
 import { useToast } from '../context/ToastContext';
+import { QuickEntryPanel } from './QuickEntryPanel';
 import { Shield, Users, Calendar, Edit3, Trash2, Save, X, Plus, ChevronDown, ChevronUp, ArrowLeft, Loader2, Merge, Undo2, AlertTriangle, Check } from 'lucide-react';
 import { Tab } from '../types';
 
@@ -73,7 +74,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const [authError, setAuthError] = useState('');
 
   // Tab state
-  const [activeSection, setActiveSection] = useState<'players' | 'sessions'>('players');
+  const [activeSection, setActiveSection] = useState<'entry' | 'players' | 'sessions'>('entry');
 
   // Data state (original from DB)
   const [players, setPlayers] = useState<AdminPlayer[]>([]);
@@ -85,6 +86,9 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const [pendingOps, setPendingOps] = useState<PendingOp[]>([]);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [committing, setCommitting] = useState(false);
+  const [commitDone, setCommitDone] = useState(0);
+  // 놓치지 않도록 사용자가 닫을 때까지 남겨 두는 적용 결과
+  const [commitResult, setCommitResult] = useState<{ message: string; errors: string[] } | null>(null);
 
   // Edit state
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
@@ -204,7 +208,8 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setIsAuthenticated(false);
     adminLogout();
     // Reset all form and data state on logout
-    setActiveSection('players');
+    setActiveSection('entry');
+    setCommitResult(null);
     setPlayers([]); setSessions([]); setMatches([]);
     setPendingOps([]);
     setEditingPlayerId(null); setEditPlayerName('');
@@ -343,6 +348,8 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const handleCommitAll = async () => {
     setShowConfirmModal(false);
     setCommitting(true);
+    setCommitDone(0);
+    setCommitResult(null);
 
     // Snapshot ops to avoid closure issues
     const opsToCommit = [...pendingOps];
@@ -367,18 +374,15 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
         errors.push(`${opDescription(op)} 실패: ${msg}`);
         console.error(`[Admin] Op ${op.type} exception:`, err);
       }
+      setCommitDone(done => done + 1);
     }
 
-    if (errors.length > 0) {
-      const msg = `${successCount}건 성공, ${errors.length}건 실패:\n${errors.join('\n')}`;
-      showToast(msg, errors.length === sortedOps.length ? 'error' : 'warning');
-      // Alert as fallback so user definitely sees the error
-      window.alert(msg);
-    } else if (successCount > 0) {
-      showToast(`${successCount}건의 변경사항이 적용되었습니다.`, 'success');
-    } else {
-      showToast('적용할 변경사항이 없습니다.', 'warning');
-    }
+    setCommitResult({
+      message: errors.length > 0
+        ? `${successCount}건은 적용했고 ${errors.length}건은 실패했습니다.`
+        : `변경 ${successCount}건을 모두 적용했습니다.`,
+      errors,
+    });
 
     setPendingOps([]);
     await loadAllData();
@@ -528,12 +532,17 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       {/* Section Tabs */}
       <div className="flex gap-2 px-2">
         {([
+          { key: 'entry' as const, label: '경기 입력', icon: <Plus size={14} /> },
           { key: 'players' as const, label: '선수', icon: <Users size={14} /> },
           { key: 'sessions' as const, label: '모임', icon: <Calendar size={14} /> },
         ]).map(tab => (
           <button
             key={tab.key}
-            onClick={() => setActiveSection(tab.key)}
+            onClick={() => {
+              // 경기 입력에서 추가한 선수·모임을 목록에 반영 (적용 전 변경이 있으면 지우지 않는다)
+              if (activeSection === 'entry' && tab.key !== 'entry' && pendingOps.length === 0 && !committing) loadAllData();
+              setActiveSection(tab.key);
+            }}
             aria-pressed={activeSection === tab.key}
             className={`flex items-center gap-1 text-sm font-bold h-11 px-4 rounded-lg transition-colors ${
               activeSection === tab.key
@@ -546,7 +555,9 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
         ))}
       </div>
 
-      {loading && (
+      {activeSection === 'entry' && <QuickEntryPanel />}
+
+      {loading && activeSection !== 'entry' && (
         <div className="flex justify-center py-8">
           <Loader2 className="animate-spin text-court" size={24} />
         </div>
@@ -879,14 +890,31 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
       {/* 병합·수정은 여기서 적용해야 저장되므로 항상 보이게 둔다 */}
       {pendingOps.length > 0 && (
         <div className="sticky z-10 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 px-4 py-3 bg-paper border-t border-line space-y-2">
-          <p className="text-sm text-warn text-center">아직 저장되지 않았습니다. 적용해야 반영됩니다.</p>
+          <p className="text-sm text-warn text-center" role="status">{committing ? `${pendingOps.length}건 중 ${commitDone}건 처리했습니다. 화면을 닫지 마세요.` : '아직 저장되지 않았습니다. 적용해야 반영됩니다.'}</p>
           <button
             onClick={() => setShowConfirmModal(true)}
             disabled={committing}
             className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {committing ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-            변경 {pendingOps.length}건 적용하기
+            {committing ? '적용하는 중...' : `변경 ${pendingOps.length}건 적용하기`}
+          </button>
+        </div>
+      )}
+
+      {commitResult && pendingOps.length === 0 && (
+        <div
+          role="alert"
+          className={`sticky z-10 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] p-4 rounded-xl border space-y-3 ${commitResult.errors.length ? 'bg-danger-tint border-danger/30' : 'bg-court-tint border-court/30'}`}
+        >
+          <p className="font-bold text-ink">{commitResult.message}</p>
+          {commitResult.errors.length > 0 && (
+            <ul className="text-sm text-ink space-y-1 max-h-40 overflow-y-auto">
+              {commitResult.errors.map((e, i) => <li key={i}>{e}</li>)}
+            </ul>
+          )}
+          <button onClick={() => setCommitResult(null)} className="w-full h-11 rounded-lg bg-surface border border-line text-ink font-bold">
+            확인
           </button>
         </div>
       )}

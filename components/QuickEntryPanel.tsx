@@ -1,13 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { adminLogin, verifyAdminToken } from '../services/adminAuthService';
 import { useToast } from '../context/ToastContext';
-import { Shield, Plus, Save, Loader2, Clock, ArrowLeft } from 'lucide-react';
+import { Plus, Save, Loader2 } from 'lucide-react';
 import { LocationPicker } from './LocationPicker';
-
-interface QuickEntryPanelProps {
-    onClose: () => void;
-}
 
 interface QePlayer {
     id: string;
@@ -22,16 +17,9 @@ interface QeSession {
 
 type SlotKey = 'A1' | 'A2' | 'B1' | 'B2';
 
-export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => {
+// 관리자 화면의 '경기 입력' 탭. 로그인은 AdminPage가 담당한다
+export const QuickEntryPanel: React.FC = () => {
     const { showToast } = useToast();
-
-    // Auth state
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [adminId, setAdminId] = useState('');
-    const [adminPassword, setAdminPassword] = useState('');
-    const [authError, setAuthError] = useState('');
-    const [loginLoading, setLoginLoading] = useState(false);
-    const [authChecking, setAuthChecking] = useState(true);
 
     // Data
     const [players, setPlayers] = useState<QePlayer[]>([]);
@@ -64,20 +52,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
     const [qeDragFromSlot, setQeDragFromSlot] = useState<SlotKey | null>(null);
     const [qeDragOverSlot, setQeDragOverSlot] = useState<SlotKey | null>(null);
 
-    // Check existing token on mount
-    useEffect(() => {
-        const checkAuth = async () => {
-            const valid = await verifyAdminToken();
-            if (valid) setIsAuthenticated(true);
-            setAuthChecking(false);
-        };
-        checkAuth();
-    }, []);
-
-    // Load data when authenticated
-    useEffect(() => {
-        if (isAuthenticated) loadData();
-    }, [isAuthenticated]);
+    useEffect(() => { loadData(); }, []);
 
     const loadData = async () => {
         setLoading(true);
@@ -88,22 +63,6 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
         if (playersRes.data) setPlayers(playersRes.data);
         if (sessionsRes.data) setSessions(sessionsRes.data);
         setLoading(false);
-    };
-
-    const handleLogin = async () => {
-        if (!adminId.trim() || !adminPassword.trim()) {
-            setAuthError('ID와 비밀번호를 입력하세요');
-            return;
-        }
-        setLoginLoading(true);
-        setAuthError('');
-        const result = await adminLogin(adminId, adminPassword);
-        if (result.success) {
-            setIsAuthenticated(true);
-        } else {
-            setAuthError(result.error || 'ID 또는 비밀번호가 맞지 않습니다');
-        }
-        setLoginLoading(false);
     };
 
     // Slot helpers
@@ -198,23 +157,34 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
             showToast('같은 선수를 두 번 고를 수 없습니다', 'warning');
             return;
         }
+        if (!qeUseNewSession && !qeSessionId) {
+            showToast('모임을 고르거나 새 모임 만들기를 켜세요', 'warning');
+            return;
+        }
         setQeSaving(true);
         try {
             let sessionId = qeSessionId;
-            if (qeUseNewSession || !sessionId) {
+            // 기존 모임에 넣는 경기는 그 모임의 날짜를 따른다
+            let playedAt = sessions.find(s => s.id === sessionId)?.played_at ?? new Date().toISOString();
+            if (qeUseNewSession) {
                 const sessionPayload: { location?: string; status: string; played_at?: string } = { status: 'completed' };
                 if (qeNewLocation.trim()) sessionPayload.location = qeNewLocation.trim();
-                if (qeNewDate) sessionPayload.played_at = new Date(qeNewDate).toISOString();
+                if (qeNewDate) playedAt = new Date(qeNewDate).toISOString();
+                sessionPayload.played_at = playedAt;
                 const { data, error } = await supabase.from('sessions').insert(sessionPayload).select('id').single();
                 if (error) throw error;
                 sessionId = data.id;
-                const sessionPlayers = selectedIds.map(pid => ({ session_id: sessionId, player_id: pid }));
-                await supabase.from('session_players').upsert(sessionPlayers, { onConflict: 'session_id,player_id' });
+                // 이어서 입력하는 경기가 같은 모임에 들어가도록 방금 만든 모임을 골라 둔다
+                setQeSessionId(sessionId);
+                setQeUseNewSession(false);
             }
+            const sessionPlayers = selectedIds.map(pid => ({ session_id: sessionId, player_id: pid }));
+            const { error: rosterError } = await supabase.from('session_players').upsert(sessionPlayers, { onConflict: 'session_id,player_id' });
+            if (rosterError) throw rosterError;
             const matchPayload = {
                 session_id: sessionId,
-                played_at: qeNewDate ? new Date(qeNewDate).toISOString() : new Date().toISOString(),
-                end_time: new Date().toISOString(),
+                played_at: playedAt,
+                end_time: playedAt,
                 team_a: { player1Id: qeTeamA1, player2Id: qeTeamA2 },
                 team_b: { player1Id: qeTeamB1, player2Id: qeTeamB2 },
                 score_a: qeScoreA,
@@ -244,88 +214,9 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
     const handleDateChange = (date: string) => setQeNewDate(date + 'T' + qeTimePart);
     const handleTimeChange = (time: string) => setQeNewDate(qeDatePart + 'T' + time);
 
-    // ─── Auth check spinner ───────────────────────────────────────────────────
-    if (authChecking) {
-        return (
-            <div className="flex items-center justify-center p-12">
-                <Loader2 size={24} className="animate-spin text-court" />
-            </div>
-        );
-    }
-
-    // ─── Login screen ─────────────────────────────────────────────────────────
-    if (!isAuthenticated) {
-        return (
-            <div className="space-y-4 p-4">
-                <div className="flex items-center gap-2">
-                    <button onClick={onClose} aria-label="뒤로" className="w-11 h-11 -ml-2 flex items-center justify-center text-ink-mute hover:text-ink">
-                        <ArrowLeft size={20} />
-                    </button>
-                    <h2 className="text-lg">지난 경기 입력</h2>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="text-center mb-2">
-                        <div className="w-14 h-14 bg-court-tint rounded-full flex items-center justify-center mx-auto mb-3">
-                            <Shield size={28} className="text-court" />
-                        </div>
-                        <h3 className="text-ink font-bold">관리자 로그인</h3>
-                        <p className="text-ink-mute text-xs mt-1">지난 경기 입력은 관리자만 할 수 있습니다</p>
-                    </div>
-
-                    <div className="space-y-3">
-                        <div>
-                            <label className="text-xs text-ink-mute font-bold">ID</label>
-                            <input
-                                type="text"
-                                value={adminId}
-                                onChange={e => setAdminId(e.target.value)}
-                                aria-label="ID"
-                                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
-                                onKeyDown={e => e.key === 'Enter' && handleLogin()}
-                            />
-                        </div>
-                        <div>
-                            <label className="text-xs text-ink-mute font-bold">비밀번호</label>
-                            <input
-                                type="password"
-                                value={adminPassword}
-                                onChange={e => setAdminPassword(e.target.value)}
-                                aria-label="비밀번호"
-                                className="w-full mt-1 bg-surface text-ink p-3 rounded-lg border border-line-strong focus:outline-none focus:border-court"
-                                onKeyDown={e => e.key === 'Enter' && handleLogin()}
-                            />
-                        </div>
-                    </div>
-
-                    {authError && <p className="text-danger text-sm text-center">{authError}</p>}
-
-                    <button
-                        onClick={handleLogin}
-                        disabled={loginLoading}
-                        className="w-full py-3 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                        {loginLoading && <Loader2 size={16} className="animate-spin" />}
-                        {loginLoading ? '확인 중...' : '로그인'}
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
     // ─── Quick Entry UI ───────────────────────────────────────────────────────
     return (
-        <div className="space-y-4 p-4">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <button onClick={onClose} aria-label="뒤로" className="w-11 h-11 -ml-2 flex items-center justify-center text-ink-mute hover:text-ink">
-                        <ArrowLeft size={20} />
-                    </button>
-                    <h2 className="text-lg">지난 경기 입력</h2>
-                </div>
-            </div>
-
+        <div className="px-2">
             {loading ? (
                 <div className="flex justify-center py-8">
                     <Loader2 className="animate-spin text-court" size={24} />
@@ -387,6 +278,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({ onClose }) => 
                         ) : (
                             <select
                                 value={qeSessionId}
+                                aria-label="모임"
                                 onChange={e => setQeSessionId(e.target.value)}
                                 className="w-full bg-surface text-ink h-11 px-3 rounded-lg border border-line-strong text-base min-w-0"
                             >

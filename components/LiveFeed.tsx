@@ -3,9 +3,10 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { Send, MessageSquare, Copy, Share2, User } from 'lucide-react';
 import { FeedMessage } from '../types';
+import { buildStatusText } from '../utils/shareText';
 
 export const LiveFeed: React.FC = () => {
-  const { feed, postAnnouncement, activeMatch, players } = useApp();
+  const { feed, postAnnouncement, matches, players } = useApp();
   const { showToast } = useToast();
   const [inputText, setInputText] = useState('');
   
@@ -55,16 +56,10 @@ export const LiveFeed: React.FC = () => {
   };
 
   const copyStatusToClipboard = () => {
-    const active = activeMatch 
-      ? `진행 중인 경기:\n${players.find(p => p.id === activeMatch.teamA.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamA.player2Id)?.name} VS ${players.find(p => p.id === activeMatch.teamB.player1Id)?.name} & ${players.find(p => p.id === activeMatch.teamB.player2Id)?.name}`
-      : "진행 중인 경기가 없습니다.";
-
-    const lastMsg = feed.length > 0 ? `\n\n최근 소식: ${feed[feed.length - 1].content}` : "";
-    
-    const text = `[TENNIS MATE 경기 현황]\n${active}${lastMsg}`;
-
-    navigator.clipboard.writeText(text);
-    showToast("경기 현황을 복사했습니다. 단체 채팅방에 붙여 넣으세요.", "success");
+    navigator.clipboard.writeText(buildStatusText(players, matches)).then(
+      () => showToast("경기 현황을 복사했습니다. 채팅방에 붙여 넣으세요.", "success"),
+      () => showToast("복사하지 못했습니다. 다시 시도해 주세요.", "error")
+    );
   };
 
   const getMessageStyle = (type: FeedMessage['type']) => {

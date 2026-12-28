@@ -3,25 +3,44 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { getStoredApiKey } from '../services/geminiService';
-import { sortPlayers, calculatePoints } from '../utils/playerUtils';
-import { BarChart3, Share2, Link as LinkIcon, Download, FileText, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
+import { sortPlayers } from '../utils/playerUtils';
+import { dayLabel, rankPlayers, shortPlace } from '../utils/records';
+import { isSheetMatch } from '../services/GoogleSheetsDataService';
+import { BarChart3, Share2, Link as LinkIcon, Download, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { AnalyticsView } from './AnalyticsView';
+import { Leaderboard } from './Leaderboard';
+import { RecordsView } from './RecordsView';
+import { ResultShare } from './ResultShare';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
 import { StatsAnalysisModal } from './StatsAnalysisModal';
 import { TennisRulesChatModal } from './TennisRulesChatModal';
 
 export const StatsView: React.FC = () => {
-  const { players, matches, exportData, importData, getShareableLink, mode } = useApp();
+  const { players, matches, exportData, importData, getShareableLink, mode, sessionLocation } = useApp();
   const { showToast } = useToast();
   const [importText, setImportText] = useState('');
   const [showImport, setShowImport] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [analysisPlayerId, setAnalysisPlayerId] = useState('');
+  const [showRecords, setShowRecords] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [showAICoachExpanded, setShowAICoachExpanded] = useState(false);
   const [showStatsAnalysis, setShowStatsAnalysis] = useState(false);
   const [showTennisChat, setShowTennisChat] = useState(false);
 
   const sortedPlayers = sortPlayers(players);
+
+  const openAnalysis = (playerId: string) => {
+    setAnalysisPlayerId(playerId);
+    setShowAnalytics(true);
+  };
+
+  // Results to send: today's matches, not the past ones loaded from a sheet
+  const finished = matches.filter(m => m.isFinished).sort((a, b) => (a.endTime || a.timestamp) - (b.endTime || b.timestamp));
+  const todays = finished.filter(m => !isSheetMatch(m));
+  const results = todays.length > 0 ? todays : finished;
+  const firstDay = results.length > 0 ? dayLabel(Math.min(...results.map(m => m.timestamp))) : '';
+  const lastDay = results.length > 0 ? dayLabel(Math.max(...results.map(m => m.timestamp))) : '';
 
   // Check if user has stored API key
   useEffect(() => {
@@ -56,23 +75,6 @@ export const StatsView: React.FC = () => {
     });
   };
 
-  const copyStatsText = () => {
-    let text = "[순위표]\n";
-    text += "이름 | 경기 | 승 | 무 | 패 | 득실\n";
-    text += "--------------------------------\n";
-    sortedPlayers.forEach(p => {
-      const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
-      const gameDiffStr = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
-      const name = p.name.length > 6 ? p.name.substring(0, 5) + '.' : p.name;
-      const draws = p.stats.draws || 0;
-
-      text += `${name.padEnd(6)} | ${p.stats.matchesPlayed} | ${p.stats.wins} | ${draws} | ${p.stats.losses} | ${gameDiffStr}\n`;
-    });
-    navigator.clipboard.writeText(text).then(() => {
-      showToast("순위표를 복사했습니다.", "success");
-    });
-  };
-
   const handleImport = () => {
     if (importData(importText)) {
       showToast("데이터를 가져왔습니다.", "success");
@@ -90,50 +92,31 @@ export const StatsView: React.FC = () => {
       {/* Leaderboard Table */}
       <div className="bg-surface rounded-xl overflow-hidden border border-line">
         <h3 className="px-4 pt-4 pb-2 font-bold">순위표</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm tabular-nums">
-            <thead className="bg-surface text-ink-mute text-xs whitespace-nowrap">
-              <tr>
-                <th className="px-2 py-3">#</th>
-                <th className="px-2 py-3">이름</th>
-                <th className="px-2 py-3 text-center">경기</th>
-                <th className="px-2 py-3 text-center">승</th>
-                <th className="px-2 py-3 text-center">무</th>
-                <th className="px-2 py-3 text-center">패</th>
-                <th className="px-2 py-3 text-center">승점</th>
-                <th className="px-2 py-3 text-center">득실</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {sortedPlayers.map((p, idx) => {
-                const gameDiff = p.stats.gamesWon - p.stats.gamesLost;
-                const gameDiffText = gameDiff > 0 ? `+${gameDiff}` : `${gameDiff}`;
-                const draws = p.stats.draws || 0;
-                const points = calculatePoints(p);
-
-                return (
-                  <tr key={p.id} className="hover:bg-sunken">
-                    <td className="px-2 py-3 text-ink-mute">{idx + 1}</td>
-                    <td className="px-2 py-3 font-bold text-ink [overflow-wrap:anywhere]">{p.name}</td>
-                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.matchesPlayed}</td>
-                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.wins}</td>
-                    <td className="px-2 py-3 text-center text-ink-soft">{draws}</td>
-                    <td className="px-2 py-3 text-center text-ink-soft">{p.stats.losses}</td>
-                    <td className="px-2 py-3 text-center font-bold text-court">{points}</td>
-                    <td className={`px-2 py-3 text-center whitespace-nowrap ${gameDiff > 0 ? 'text-court' : gameDiff < 0 ? 'text-danger' : 'text-ink-mute'}`}>
-                      {gameDiffText}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <Leaderboard players={sortedPlayers} onSelect={openAnalysis} />
+        <button
+          onClick={() => setShowRecords(true)}
+          className="w-full h-12 px-4 border-t border-line flex items-center justify-between text-sm font-bold text-court hover:bg-sunken"
+        >
+          전체 기간·월별 순위 보기 <ChevronRight size={18} />
+        </button>
       </div>
+
+      {results.length > 0 && (
+        <section className="bg-surface p-4 rounded-xl border border-line space-y-3">
+          <h3 className="font-bold">결과 보내기</h3>
+          <ResultShare
+            when={firstDay === lastDay ? firstDay : `${firstDay} ~ ${lastDay}`}
+            place={shortPlace(sessionLocation || results[0].location)}
+            ranked={rankPlayers(players, results)}
+            players={players}
+            matches={results}
+          />
+        </section>
+      )}
 
       {/* Advanced Analytics Entry */}
       <button
-        onClick={() => setShowAnalytics(true)}
+        onClick={() => openAnalysis('')}
         className="w-full bg-surface hover:bg-sunken hover:border-court border border-line p-4 rounded-xl flex items-center justify-between group transition-all"
       >
         <div className="flex items-center gap-3">
@@ -236,7 +219,8 @@ export const StatsView: React.FC = () => {
         </div>
       )}
 
-      {showAnalytics && <AnalyticsView onClose={() => setShowAnalytics(false)} />}
+      {showAnalytics && <AnalyticsView initialPlayerId={analysisPlayerId} onClose={() => setShowAnalytics(false)} />}
+      {showRecords && <RecordsView onClose={() => setShowRecords(false)} />}
       {showStatsAnalysis && (
         <StatsAnalysisModal
           onClose={() => setShowStatsAnalysis(false)}
@@ -247,9 +231,9 @@ export const StatsView: React.FC = () => {
       {showTennisChat && <TennisRulesChatModal onClose={() => setShowTennisChat(false)} />}
       {/* Data Sharing */}
       <div className="bg-surface p-4 rounded-xl border border-line">
-        <h3 className="font-bold text-ink mb-1">기록 공유</h3>
+        <h3 className="font-bold text-ink mb-1">다른 기기에서 열기</h3>
         <p className="text-sm text-ink-soft mb-4">
-          지금까지의 기록을 다른 사람에게 보냅니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
+          이 기록 전체를 다른 폰의 앱에서 엽니다. 보낸 뒤에 바뀐 내용은 반영되지 않습니다.
         </p>
 
         <div className="grid grid-cols-1 gap-3 mb-4">
@@ -258,10 +242,7 @@ export const StatsView: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <button onClick={copyStatsText} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
-            <FileText size={16} /> 순위 복사
-          </button>
+        <div className="grid grid-cols-2 gap-2">
           <button onClick={copyExportJson} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-lg text-sm font-bold text-ink-soft">
             <Share2 size={16} /> 백업 복사
           </button>
