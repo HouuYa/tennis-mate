@@ -33,11 +33,14 @@ export const readDraft = (key: string): SessionDraft | null => {
     }
 };
 
-export const writeDraft = (key: string, draft: SessionDraft) => {
+/** 저장했으면 true */
+export const writeDraft = (key: string, draft: SessionDraft): boolean => {
     try {
         localStorage.setItem(key, JSON.stringify(draft));
+        return true;
     } catch (e) {
         console.error('Failed to write session draft', e);
+        return false;
     }
 };
 

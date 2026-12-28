@@ -43,6 +43,9 @@ export interface AppState {
   players: Player[];
   matches: Match[];
   feed: FeedMessage[];
+  // 이 폰에 저장 방식: 지금 모임의 장소와 날짜
+  location?: string;
+  date?: string;
 }
 
 export enum Tab {

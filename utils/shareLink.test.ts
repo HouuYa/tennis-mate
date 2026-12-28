@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_STORAGE_KEY } from '../constants';
+import { GUEST_PAST_KEY } from './guestRecords';
 import { Match, Player } from '../types';
 import { buildShareLink, importSharedLink, parseShareData } from './shareLink';
 
@@ -19,12 +20,14 @@ const open = (href: string, confirmResult = true) => {
     return win;
 };
 const guest = () => JSON.parse(localStorage.getItem(APP_STORAGE_KEY)!);
+const past = () => JSON.parse(localStorage.getItem(GUEST_PAST_KEY)!);
 
 beforeEach(() => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {
         getItem: (k: string) => store.get(k) ?? null,
-        setItem: (k: string, v: string) => { store.set(k, v); }
+        setItem: (k: string, v: string) => { store.set(k, v); },
+        removeItem: (k: string) => { store.delete(k); }
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -84,5 +87,61 @@ describe('share link', () => {
             expect(open(url).alert).toHaveBeenCalledOnce();
         }
         expect(localStorage.getItem(APP_STORAGE_KEY)).toBe(before);
+    });
+
+    it('carries the place and date of the meeting', () => {
+        open(buildShareLink(players, [match()], 'https://x.test/', '올림픽공원', '2026-12-26T10:00'));
+        expect(guest()).toMatchObject({ location: '올림픽공원', date: '2026-12-26T10:00' });
+    });
+
+    it('moves the finished matches of another meeting to the past records', () => {
+        const mine = [match({ id: 'mine', timestamp: 5, endTime: 6 }), match({ id: 'waiting', timestamp: 7, isFinished: false })];
+        localStorage.setItem(APP_STORAGE_KEY, JSON.stringify({ players, matches: mine, feed: [], location: '잠실' }));
+        open(buildShareLink(players, [match()], 'https://x.test/'));
+        expect(past().matches.map((m: Match) => [m.id, m.location])).toEqual([['mine', '잠실']]);
+        expect(guest().matches).toHaveLength(1);
+    });
+
+    it('comes back to the first phone without splitting players or doubling matches', () => {
+        localStorage.setItem(APP_STORAGE_KEY, JSON.stringify({ players, matches: [match()], feed: [] }));
+        // The other phone gave everyone new ids and finished one more match
+        const other = parseShareData(dataOf(buildShareLink(players, [match(), match({ timestamp: 3000, endTime: 4000 })], '')));
+        open(buildShareLink(other.players, other.matches, 'https://x.test/'));
+        expect(guest().players.map((p: Player) => p.id)).toEqual(players.map(p => p.id));
+        expect(guest().matches[1].teamA).toEqual(match().teamA);
+        expect(guest().matches).toHaveLength(2);
+        expect(past()).toBeNull();
+    });
+
+    it('does not count a match twice when it is already in the past records', () => {
+        const archived = [match({ id: 'a', timestamp: 77 }), match({ id: 'b', timestamp: 88, endTime: 9000 })];
+        localStorage.setItem(GUEST_PAST_KEY, JSON.stringify({ players, matches: archived }));
+        open(buildShareLink(players, [match()], 'https://x.test/'));
+        expect(past().matches.map((m: Match) => m.id)).toEqual(['b']);
+    });
+
+    it('keeps two people with the same name apart', () => {
+        const twins = [players[0], { ...players[1], name: players[0].name }, players[2], players[3]];
+        localStorage.setItem(APP_STORAGE_KEY, JSON.stringify({ players: twins, matches: [], feed: [] }));
+        open(buildShareLink(twins, [match()], 'https://x.test/'));
+        expect(new Set(guest().players.map((p: Player) => p.id)).size).toBe(4);
+    });
+
+    it('keeps everything when the phone is full', () => {
+        localStorage.setItem(APP_STORAGE_KEY, JSON.stringify({ players, matches: [match({ timestamp: 5, endTime: 6 })], feed: [] }));
+        const before = localStorage.getItem(APP_STORAGE_KEY);
+        const setItem = localStorage.setItem;
+        localStorage.setItem = (k: string, v: string) => { if (k === APP_STORAGE_KEY) throw new Error('full'); setItem(k, v); };
+        expect(open(buildShareLink(players, [match()], 'https://x.test/')).alert).toHaveBeenCalledOnce();
+        expect(localStorage.getItem(APP_STORAGE_KEY)).toBe(before);
+        expect(past()).toBeNull();
+    });
+
+    it('inside KakaoTalk, leaves the link in the address so another browser can open it', () => {
+        vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 KAKAOTALK 25.1.0' });
+        const win = open(buildShareLink(players, [match()], 'https://x.test/'), false);
+        vi.unstubAllGlobals();
+        expect(win.confirm).toHaveBeenCalledOnce();
+        expect(win.history.replaceState).not.toHaveBeenCalled();
     });
 });

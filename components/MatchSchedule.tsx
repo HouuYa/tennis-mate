@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { CheckCircle, Trash2, PlayCircle, Edit3, RotateCcw, TrendingUp, Loader2, Minus, Plus } from 'lucide-react';
 import { generateNextMatch } from '../utils/matchmaking';
 import { Match, Tab } from '../types';
+import { Dialog } from './Dialog';
 import { getNameWithNumber, getRestingPlayerNames } from '../utils/playerUtils';
 import { getSetsCount } from './PlayerList';
 
@@ -43,7 +44,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
 
 
 
-  const activePlayers = players;
+  const activePlayers = players.filter(p => p.active);
   const activeCount = activePlayers.length;
 
   useEffect(() => {
@@ -136,6 +137,10 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
     if (await saveSession()) showToast('기록을 저장했습니다.', 'success');
   };
 
+  const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
+  const namesA = activeMatch ? [activeMatch.teamA.player1Id, activeMatch.teamA.player2Id].map(nameOf) : [];
+  const namesB = activeMatch ? [activeMatch.teamB.player1Id, activeMatch.teamB.player2Id].map(nameOf) : [];
+
   const allMatchesFinished = matches.length > 0 && !activeMatch && queuedMatches.length === 0;
 
   return (
@@ -201,14 +206,16 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
               />
             </div>
 
+            <p className="sr-only" role="status">{namesA.join(', ')} {scoreA} 대 {scoreB} {namesB.join(', ')}</p>
+
             <div className="grid grid-cols-2 gap-4">
               <div className="flex gap-2">
-                <button disabled={isFinishing} onClick={() => setScoreA(Math.max(0, scoreA - 1))} aria-label="왼쪽 팀 점수 내리기" className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
-                <button disabled={isFinishing} onClick={() => setScoreA(scoreA + 1)} aria-label="왼쪽 팀 점수 올리기" className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
+                <button disabled={isFinishing} onClick={() => setScoreA(Math.max(0, scoreA - 1))} aria-label={`${namesA.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
+                <button disabled={isFinishing} onClick={() => setScoreA(scoreA + 1)} aria-label={`${namesA.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
               </div>
               <div className="flex gap-2">
-                <button disabled={isFinishing} onClick={() => setScoreB(Math.max(0, scoreB - 1))} aria-label="오른쪽 팀 점수 내리기" className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
-                <button disabled={isFinishing} onClick={() => setScoreB(scoreB + 1)} aria-label="오른쪽 팀 점수 올리기" className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
+                <button disabled={isFinishing} onClick={() => setScoreB(Math.max(0, scoreB - 1))} aria-label={`${namesB.join(', ')} 점수 내리기`} className="w-12 h-14 shrink-0 flex items-center justify-center rounded-xl border border-white/40 hover:bg-white/10 focus-visible:outline-white disabled:opacity-50"><Minus size={20} /></button>
+                <button disabled={isFinishing} onClick={() => setScoreB(scoreB + 1)} aria-label={`${namesB.join(', ')} 점수 올리기`} className="flex-1 h-14 flex items-center justify-center rounded-xl bg-ball text-ink hover:bg-white active:bg-white focus-visible:outline-white transition-colors disabled:opacity-50"><Plus size={24} strokeWidth={2.6} /></button>
               </div>
             </div>
 
@@ -367,7 +374,7 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
 
       {/* End Session Confirmation Dialog */}
       {showEndSessionDialog && (
-        <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+        <Dialog label="오늘 모임을 마칠까요?" onClose={() => setShowEndSessionDialog(false)} className="flex items-center justify-center bg-ink/40 p-4">
           <div className="bg-surface rounded-2xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95">
             <div className="flex flex-col items-center text-center space-y-4">
               <h3 className="text-xl font-bold text-ink">오늘 모임을 마칠까요?</h3>
@@ -401,12 +408,12 @@ export const MatchSchedule: React.FC<Props> = ({ setTab }) => {
               </div>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Saving Overlay */}
       {isSavingSession && (
-        <div className="fixed inset-0 !mt-0 z-[100] flex flex-col items-center justify-center bg-paper animate-in fade-in duration-300">
+        <div role="status" className="fixed inset-0 !mt-0 z-[100] flex flex-col items-center justify-center bg-paper animate-in fade-in duration-300">
           <div className="bg-surface border border-line p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-4 text-center max-w-[280px]">
             <Loader2 className="text-court animate-spin" size={36} />
             <div>

@@ -22,11 +22,6 @@ export const API_ENDPOINTS = {
   // NAVER_GEOCODE: 'https://naveropenapi.apigw.ntruss.com/map-reversegeocode/v2/gc',
 } as const;
 
-// Initial dummy data for first-time users
-export const INITIAL_PLAYERS = [
-  "Nadal", "Federer", "Djokovic", "Murray", "Alcaraz"
-];
-
 // API Error Detection Keywords
 export const API_ERROR_KEYWORDS = {
   QUOTA_EXCEEDED: ['429', 'quota', 'RESOURCE_EXHAUSTED'],

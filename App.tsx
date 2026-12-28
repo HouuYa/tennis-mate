@@ -22,7 +22,7 @@ const CLOUD_SESSION_READY_KEY = 'tennis-mate-cloud-session-ready';
 const SHEETS_SESSION_READY_KEY = 'tennis-mate-sheets-session-ready';
 
 const MainLayout = () => {
-  const { mode, players, matches, exitMode, sessionActive, unsavedCount } = useApp();
+  const { mode, matches, exitMode, leaveSession, sessionActive, unsavedCount } = useApp();
   // Reopening the app during play goes straight to the match in progress
   const [activeTab, setActiveTab] = useState<Tab>(() => matches.some(m => !m.isFinished) ? Tab.MATCHES : Tab.PLAYERS);
   const [guestSessionReady, setGuestSessionReady] = useState<boolean>(() => {
@@ -42,9 +42,6 @@ const MainLayout = () => {
   const showCloudSessionManager = mode === 'CLOUD' && !(cloudSessionReady && sessionActive) && !isAdminWithoutSession;
   const showGoogleSheetsSessionManager = mode === 'GOOGLE_SHEETS' && !(sheetsSessionReady && sessionActive);
   const showGuestSessionManager = mode === 'LOCAL' && !guestSessionReady;
-
-  // Check if there's existing data in Guest mode
-  const hasExistingGuestData = mode === 'LOCAL' && (matches.length > 0 || players.some(p => p.stats.matchesPlayed > 0));
 
   // Check if there are unfinished matches (warn before leaving)
   const hasUnfinishedMatches = matches.some(m => !m.isFinished);
@@ -97,6 +94,22 @@ const MainLayout = () => {
     }
   };
 
+  // Back to the start screen of the same mode
+  const handleNewMeeting = () => {
+    if (unsavedCount > 0 && !window.confirm(`아직 저장하지 않은 경기가 ${unsavedCount}건 있습니다. 먼저 경기 탭에서 저장하는 편이 안전합니다. 그래도 나갈까요?`)) return;
+    if (mode === 'LOCAL') {
+      localStorage.removeItem(GUEST_SESSION_READY_KEY);
+      setGuestSessionReady(false);
+    } else if (mode === 'GOOGLE_SHEETS') {
+      localStorage.removeItem(SHEETS_SESSION_READY_KEY);
+      setSheetsSessionReady(false);
+    } else {
+      localStorage.removeItem(CLOUD_SESSION_READY_KEY);
+      setCloudSessionReady(false);
+    }
+    leaveSession();
+  };
+
   const handleSwitchMode = () => {
     if (unsavedCount > 0 && !window.confirm(`아직 저장하지 않은 경기가 ${unsavedCount}건 있습니다. 이 폰에는 남아 있지만 아직 공유되지 않았습니다. 모드를 바꿀까요?`)) return;
 
@@ -112,6 +125,8 @@ const MainLayout = () => {
 
   return (
     <div className="min-h-screen bg-paper text-ink font-sans selection:bg-court selection:text-white">
+      {/* The tabs start afresh with each meeting, and nothing stays reachable behind a start screen */}
+      {!(showCloudSessionManager || showGoogleSheetsSessionManager || showGuestSessionManager) && (<>
       <header className="bg-surface border-b border-line sticky top-0 z-30">
         <div className="max-w-md mx-auto h-14 px-4 flex items-center justify-between gap-2">
           <Wordmark />
@@ -137,7 +152,7 @@ const MainLayout = () => {
       </header>
 
       <main className="max-w-md mx-auto p-4 h-full">
-        {activeTab === Tab.PLAYERS && <PlayerList setTab={setActiveTab} />}
+        {activeTab === Tab.PLAYERS && <PlayerList setTab={setActiveTab} onNewMeeting={handleNewMeeting} />}
         {activeTab === Tab.MATCHES && <MatchSchedule setTab={setActiveTab} />}
         {activeTab === Tab.FEED && <LiveFeed />}
         {activeTab === Tab.STATS && <StatsView />}
@@ -145,6 +160,7 @@ const MainLayout = () => {
       </main>
 
       <BottomNav activeTab={activeTab} setTab={setActiveTab} />
+      </>)}
 
       {/* Cloud Session Manager (full page) */}
       {showCloudSessionManager && (
@@ -167,14 +183,7 @@ const MainLayout = () => {
       {showGoogleSheetsSessionManager && <GoogleSheetsSessionManager onSessionReady={handleSheetsSessionReady} />}
 
       {/* Guest Session Manager (full page) */}
-      {showGuestSessionManager && (
-        <div className="fixed inset-0 z-40 bg-paper overflow-y-auto">
-            <GuestSessionManager
-              onSessionReady={handleGuestSessionReady}
-              isExistingSession={hasExistingGuestData}
-            />
-        </div>
-      )}
+      {showGuestSessionManager && <GuestSessionManager onSessionReady={handleGuestSessionReady} />}
     </div>
   );
 };

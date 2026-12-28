@@ -1,8 +1,8 @@
 # Security Policy
 
-## 보안 아키텍처 (v2.0.0)
+## 보안 아키텍처
 
-Tennis Mate는 **소규모 신뢰 그룹(친구, 테니스 클럽)** 사용을 전제로 설계되었습니다. Guest Mode 호환을 위해 의도적으로 단순한 보안 정책을 채택하고 있습니다.
+Tennis Mate는 **소규모 신뢰 그룹(친구, 테니스 클럽)** 사용을 전제로 설계되었습니다. 회원 가입 없이 쓸 수 있도록 보안 정책을 단순하게 두었습니다.
 
 ---
 
@@ -31,27 +31,26 @@ Tennis Mate는 **소규모 신뢰 그룹(친구, 테니스 클럽)** 사용을 �
 
 ## 🗄️ Supabase RLS (Row Level Security)
 
-### 현재 정책: 전체 공개 (Permissive)
+### 현재 정책: 관리자 작업 일부만 제한 (2026-12-25부터)
 
-**설정:**
-```sql
-CREATE POLICY "Allow public read access" ON public.players FOR SELECT USING (true);
-CREATE POLICY "Allow public insert access" ON public.players FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update access" ON public.players FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete access" ON public.players FOR DELETE USING (true);
--- sessions, session_players, matches 테이블도 동일
-```
+| 테이블 | 조회 | 추가 | 수정 | 삭제 |
+|---|---|---|---|---|
+| `players` | 공개 | 공개 | 공개 | 관리자 |
+| `sessions` | 공개 | 공개 | 관리자 | 관리자 |
+| `session_players` | 공개 | 공개 | 공개 | 관리자 |
+| `matches` | 공개 | 공개 | 공개 | 공개 |
+| `tennis_rules` | 공개 | 관리자 | 관리자 | 관리자 |
 
-**의미:**
-- Supabase anon key를 가진 **누구나** 데이터 읽기/쓰기/수정/삭제 가능
-- Admin UI 인증은 **UI 접근 제어**만 담당 (DB 레벨 제한 아님)
-- Guest Mode 호환을 위한 **의도적 설계**
+- "공개"는 웹사이트에 들어 있는 anon key를 가진 **누구나** 할 수 있다는 뜻입니다.
+- 관리자 작업은 Netlify Function `admin-ops`가 로그인 토큰을 확인한 뒤 서버에만 있는 `SUPABASE_SECRET_KEY`로 처리합니다.
+- 경기 삭제와 선수 이름 수정은 "모임 기록 함께 보기" 화면에서 쓰기 때문에 아직 막지 못했습니다.
+- [`supabase_schema.sql`](./supabase_schema.sql)만 실행하면 삭제 권한이 모두 공개됩니다. 뒤이어 [`supabase/migrations/`](./supabase/migrations)를 적용해야 위 표와 같아집니다.
 
 ### 위험 평가
 
 | 위험 | 수준 | 설명 |
 |------|------|------|
-| **데이터 삭제** | 🟡 중간 | 소스코드를 보거나 네트워크 요청을 가로채면 anon key 확인 가능 → 직접 Supabase API로 삭제 가능 |
+| **데이터 삭제** | 🟡 중간 | anon key로 경기를 직접 삭제할 수 있음. 선수와 모임은 관리자만 삭제 가능 |
 | **데이터 조작** | 🟡 중간 | 마찬가지로 경기 점수, 플레이어 정보 임의 변경 가능 |
 | **데이터 유출** | 🟢 낮음 | 민감한 개인정보 없음 (이름, 점수만 저장) |
 | **무단 접근** | 🔴 높음 | Anon key는 공개되므로 기술적으로는 누구나 접근 가능 |
@@ -130,7 +129,7 @@ CREATE POLICY "Admins can delete" ON public.players
 ### 1. Anon Key 노출 (의도적)
 - **위치**: 클라이언트 JS 번들 (`VITE_SUPABASE_ANON_KEY`)
 - **영향**: 직접 Supabase API 호출 가능
-- **완화**: RLS 정책에 의존 (현재는 `USING (true)`로 전체 공개)
+- **완화**: RLS 정책에 의존 (공개 범위는 위 표 참고)
 
 ### 2. Admin Function Rate Limiting 없음
 - **위치**: `netlify/functions/admin-auth.ts`
@@ -140,7 +139,7 @@ CREATE POLICY "Admins can delete" ON public.players
 ### 3. CORS 전체 허용
 - **위치**: `netlify/functions/admin-auth.ts` (`Access-Control-Allow-Origin: *`)
 - **영향**: 모든 도메인에서 Admin API 호출 가능
-- **완화**: 없음. Admin 로그인은 화면 접근만 막음. 경기·선수 데이터는 RLS가 전체 공개(`USING (true)`)라서 anon key로 누구나 수정·삭제 가능
+- **완화**: 수정과 삭제를 맡는 `admin-ops`는 다른 도메인을 허용하지 않고 로그인 토큰을 확인합니다. 로그인 함수의 도메인 제한은 아직 하지 않았습니다.
 
 ---
 
@@ -149,7 +148,8 @@ CREATE POLICY "Admins can delete" ON public.players
 ### 배포 전
 - [ ] `ADMIN_PASSWORD`는 12자 이상 강력한 비밀번호
 - [ ] `ADMIN_JWT_SECRET`는 랜덤 생성 (32자 이상)
-- [ ] Supabase Service Role Key는 **절대 클라이언트에 노출하지 않음**
+- [ ] `SUPABASE_SECRET_KEY`에 `VITE_`를 붙이지 않음
+- [ ] Netlify에 `VITE_GEMINI_API_KEY`가 없음
 - [ ] `.env` 파일은 `.gitignore`에 포함됨
 
 ### 정기 점검
@@ -184,4 +184,4 @@ CREATE POLICY "Admins can delete" ON public.players
 
 ---
 
-**마지막 업데이트**: 2026-02-19 (v2.0.0)
+**마지막 업데이트**: 2026-12-25
