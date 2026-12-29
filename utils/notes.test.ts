@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Match, Player } from '../types';
-import { mergeNotebooks, Note, NOTES_KEY, parseNotebook, putNote, readNotebook, reviewData, writeNotebook } from './notes';
+import { mergeNotebooks, Note, NOTES_KEY, parseNotebook, parseNoteFile, putNote, readNotebook, reviewData, toNoteText, writeNotebook } from './notes';
 
 const note = (id: string, day: string, bad = ''): Note => ({ id, day, good: '', bad, next: '' });
 const player = (id: string, name: string): Player => ({
@@ -38,6 +38,34 @@ describe('personal notes', () => {
     it('adds imported notes and keeps the version on this phone', () => {
         const merged = mergeNotebooks({ name: '', notes: [note('1', '2026-12-20', '여기')] }, { name: '김민수', notes: [note('1', '2026-12-20', '파일'), note('2', '2026-12-25')] });
         expect(merged).toEqual({ name: '김민수', notes: [note('2', '2026-12-25'), note('1', '2026-12-20', '여기')] });
+    });
+});
+
+describe('note files', () => {
+    const book = {
+        name: '김민수',
+        notes: [
+            { id: '1', day: '2026-12-20', good: '첫 서브\n\n아쉬운 점\n[2026-01-01]', bad: '리턴', next: '' },
+            { id: '2', day: '2026-12-13', good: '', bad: '', next: '이름: 발리\n  깊게' }
+        ]
+    };
+    const withoutIds = (b: ReturnType<typeof parseNoteFile>) => b && { ...b, notes: b.notes.map(({ id, ...n }) => n) };
+
+    it('is plain text people can read', () => {
+        expect(toNoteText({ name: '김민수', notes: [note('1', '2026-12-20', '리턴')] })).toBe('테니스 내 노트\n이름: 김민수\n\n[2026-12-20]\n아쉬운 점\n  리턴\n');
+    });
+
+    it('reads its own file back, even when a note looks like a heading or the file went through Windows', () => {
+        [toNoteText(book), '\uFEFF' + toNoteText(book).replace(/\n/g, '\r\n')].forEach(text => expect(withoutIds(parseNoteFile(text))).toEqual(withoutIds(book)));
+    });
+
+    it('adds nothing when the same file is brought in again', () => {
+        expect(mergeNotebooks(book, parseNoteFile(toNoteText(book))!).notes).toEqual(book.notes);
+    });
+
+    it('still reads the first JSON files and refuses other text', () => {
+        expect(parseNoteFile(JSON.stringify(book))).toEqual(book);
+        ['', '아무 글', '{"players":[]}', '[2026-12-20]\n'].forEach(text => expect(parseNoteFile(text)).toBeNull());
     });
 });
 
