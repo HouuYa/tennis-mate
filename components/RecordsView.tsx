@@ -1,31 +1,39 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Pencil } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
+import { SheetEdit } from '../services/GoogleSheetsDataService';
 import { Match, Player } from '../types';
 import { dayLabel, groupByDay, MIN_MATCHES_FOR_RATE, monthKey, monthLabel, RankBy, rankPlayers } from '../utils/records';
+import { matchLine } from '../utils/shareText';
 import { AnalyticsView } from './AnalyticsView';
 import { Dialog } from './Dialog';
+import { GoogleSheetsGuide } from './GoogleSheetsGuide';
 import { Leaderboard } from './Leaderboard';
 import { ResultShare } from './ResultShare';
+import { SheetMatchEditor } from './SheetMatchEditor';
 
 /** 모임을 시작하지 않고 지난 기록을 보는 화면 */
 export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { getAllRecords } = useApp();
+  const { getAllRecords, updateSheetMatch } = useApp();
+  const { showToast } = useToast();
   const getAllRecordsRef = useRef(getAllRecords);
   getAllRecordsRef.current = getAllRecords;
 
-  const [records, setRecords] = useState<{ players: Player[]; matches: Match[]; truncated?: boolean } | null>(null);
+  const [records, setRecords] = useState<{ players: Player[]; matches: Match[]; truncated?: boolean; oldScript?: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [month, setMonth] = useState(''); // '' = 전체 기간
   const [rankBy, setRankBy] = useState<RankBy>('POINTS');
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Match | null>(null);
+  const [showNewCode, setShowNewCode] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
-    getAllRecordsRef.current()
+    getAllRecordsRef.current(attempt > 0)
       .then(r => { if (!cancelled) setRecords(r); })
       .catch(error => {
         console.error('Failed to load records:', error);
@@ -33,6 +41,24 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       });
     return () => { cancelled = true; };
   }, [attempt]);
+
+  const saveEdit = async (match: Match, edit: SheetEdit) => {
+    try {
+      await updateSheetMatch(match, edit);
+      showToast('시트에 저장했습니다.', 'success');
+    } catch (error) {
+      if ((error as Error).message !== 'ROW_CHANGED') throw error;
+      showToast('그사이 시트 내용이 바뀌어 고치지 않았습니다. 새로 불러온 기록을 보고 다시 고쳐 주세요.', 'warning', 8000);
+    }
+    // 고친 내용이 보일 때까지 예전 기록을 다시 고칠 수 없게 한다
+    try {
+      setRecords(await getAllRecords(true));
+    } catch (error) {
+      console.error('Failed to reload records:', error);
+      setFailed(true);
+    }
+    setEditing(null);
+  };
 
   const months = useMemo(
     () => [...new Set((records?.matches ?? []).map(m => monthKey(m.timestamp)))].sort().reverse(),
@@ -65,10 +91,14 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <p className="text-center text-ink-mute py-16">아직 끝난 경기가 없습니다.</p>
         ) : (
           <div className="pt-5 space-y-6">
-            {records.truncated && (
-              <p className="bg-warn-tint text-warn text-sm rounded-xl p-3">
-                시트에서 최근 100경기만 불러왔습니다. 모두 보려면 연결 방법 3단계의 새 코드로 바꾼 뒤, Apps Script의 배포 관리에서 새 버전으로 다시 배포하세요.
-              </p>
+            {records.oldScript && (
+              <div className="bg-warn-tint text-warn text-sm rounded-xl p-3 space-y-2">
+                <p>
+                  {records.truncated && '시트에서 최근 100경기만 불러왔습니다. '}
+                  시트에 넣은 코드를 새 코드로 바꾸면 {records.truncated && '모든 경기를 보고 '}저장한 경기를 여기서 고칠 수 있습니다.
+                </p>
+                <button onClick={() => setShowNewCode(true)} className="h-11 px-4 rounded-lg bg-surface border border-line-strong text-ink font-bold">바꾸는 방법 보기</button>
+              </div>
             )}
             <select
               value={month}
@@ -132,6 +162,22 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                           players={players}
                           matches={day.matches}
                         />
+                        {day.matches.some(m => m.sheet) && (
+                          <div className="mt-5">
+                            <h4 className="font-bold">경기 고치기</h4>
+                            <p className="text-sm text-ink-mute">고칠 경기를 누르세요.</p>
+                            <ul className="mt-1 divide-y divide-line">
+                              {day.matches.filter(m => m.sheet).map(m => (
+                                <li key={m.id}>
+                                  <button onClick={() => setEditing(m)} className="w-full min-h-[48px] py-2 flex items-center gap-3 text-left text-sm hover:text-court">
+                                    <span className="flex-1 min-w-0 [overflow-wrap:anywhere]">{matchLine(players, m)}</span>
+                                    <Pencil size={16} aria-hidden="true" className="shrink-0 text-ink-mute" />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -154,6 +200,8 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </div>
 
       {playerId && <AnalyticsView initialPlayerId={playerId} allTime onClose={() => setPlayerId(null)} />}
+      {editing && <SheetMatchEditor match={editing} players={players} onSave={edit => saveEdit(editing, edit)} onClose={() => setEditing(null)} />}
+      {showNewCode && <GoogleSheetsGuide newCode onClose={() => { setShowNewCode(false); setRecords(null); setAttempt(a => a + 1); }} />}
     </Dialog>
   );
 };

@@ -7,6 +7,9 @@ const nameOf = (players: Player[], id: string) => players.find(p => p.id === id)
 const pair = (players: Player[], team: Match['teamA']) =>
     `${nameOf(players, team.player1Id)}·${nameOf(players, team.player2Id)}`;
 
+export const matchLine = (players: Player[], m: Match) =>
+    `${pair(players, m.teamA)} ${m.scoreA}:${m.scoreB} ${pair(players, m.teamB)}`;
+
 interface ResultTextInput {
     /** 날짜나 기간. 예: 2026년 9월 2일 (수) */
     when: string;
@@ -32,7 +35,7 @@ export const buildResultText = ({ when, place, ranked, players, matches, content
     if (content !== 'RANKING') {
         lines.push('', `📋 경기 결과 (${matches.length}경기)`);
         matches.forEach((m, i) => {
-            lines.push(`${i + 1}. ${pair(players, m.teamA)} ${m.scoreA}:${m.scoreB} ${pair(players, m.teamB)}`);
+            lines.push(`${i + 1}. ${matchLine(players, m)}`);
         });
     }
     return lines.join('\n');

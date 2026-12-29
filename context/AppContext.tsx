@@ -8,7 +8,7 @@ import { recalculatePlayerStats } from '../utils/statsUtils';
 import { DataService } from '../services/DataService';
 import { LocalDataService } from '../services/LocalDataService';
 import { SupabaseDataService } from '../services/SupabaseDataService';
-import { GoogleSheetsDataService, isSheetMatch, sheetPlayerId } from '../services/GoogleSheetsDataService';
+import { GoogleSheetsDataService, isSheetMatch, SheetEdit, sheetPlayerId } from '../services/GoogleSheetsDataService';
 import { buildShareLink } from '../utils/shareLink';
 import { archiveMeeting, Backup, clearGuestRecords, GUEST_PAST_KEY, mergeRecords, readPast, Records, stampMatches } from '../utils/guestRecords';
 import { useToast } from './ToastContext';
@@ -80,7 +80,8 @@ interface AppContextType {
   saveAllToSheets: () => Promise<void>;
   saveAllToCloud: () => Promise<void>;
   getPlayerAllTimeMatches: (playerId: string) => Promise<Match[]>;
-  getAllRecords: () => Promise<Records & { truncated?: boolean }>;
+  getAllRecords: (reload?: boolean) => Promise<Records & { truncated?: boolean; oldScript?: boolean }>;
+  updateSheetMatch: (match: Match, edit: SheetEdit) => Promise<void>;
 
   // Unsaved work (Cloud / Google Sheets)
   sessionActive: boolean;
@@ -661,7 +662,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   // The app can only append rows to the sheet, not correct them
   const warnIfInSheet = (matchId: string) => {
     if (mode === 'GOOGLE_SHEETS' && matchId in saved) {
-      showToast('이미 구글 시트에 저장된 경기입니다. 시트에서도 직접 고치거나 지워 주세요.', 'warning', 8000);
+      showToast('이미 구글 시트에 저장된 경기라 시트에는 반영되지 않습니다. 지난 기록에서 고치거나 시트에서 직접 바꿔 주세요.', 'warning', 8000);
     }
   };
 
@@ -845,12 +846,14 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       unsavedCount: unsavedMatches.length,
       sheetsDraft,
       resumeSheetsDraft,
-      getAllRecords: async () => {
+      updateSheetMatch: (match, edit) => (dataService as GoogleSheetsDataService).updateMatch(match, edit),
+      getAllRecords: async (reload) => {
         if (mode === 'LOCAL') {
           return mergeRecords(readPast(), { players, matches: stampMatches(matches, sessionLocation, sessionDate) });
         }
         if (mode === 'GOOGLE_SHEETS') {
           const service = dataService as GoogleSheetsDataService;
+          if (reload) service.forgetRows();
           const sheet = await service.loadSession();
           if (!sheet) return { players: [], matches: [] };
           // The sheet knows players only by name, so give today's players the id they have here
@@ -862,7 +865,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
               { players: sheet.players.map(p => ({ ...p, id: here(p.id) })), matches: sheet.matches.map(m => ({ ...m, teamA: team(m.teamA), teamB: team(m.teamB) })) },
               { players, matches: stampMatches(unsavedMatches, sessionLocation, sessionDate) }
             ),
-            truncated: await service.isTruncated()
+            truncated: await service.isTruncated(),
+            oldScript: await service.hasOldScript()
           };
         }
         const local = matches.filter(m => m.isFinished).map(m => ({ ...m, location: m.location || sessionLocation }));

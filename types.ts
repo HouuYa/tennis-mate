@@ -29,6 +29,7 @@ export interface Match {
   courtNumber: number; // 0: waiting for a court
   endTime?: number;
   location?: string;
+  sheet?: { row: number; cells: unknown[] }; // 구글 시트에서 읽은 줄의 위치와 원래 값. 있으면 앱에서 고칠 수 있다
 }
 
 export interface FeedMessage {

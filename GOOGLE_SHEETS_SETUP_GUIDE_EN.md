@@ -113,112 +113,62 @@ function myFunction() {
 **Copy the entire block below** and paste it:
 
 ```javascript
-/* ========================================
-   Tennis Mate - Google Sheets Backend
-   ======================================== */
+// Tennis Mate - Google Sheets Backend
+// Copy this entire code to your Google Apps Script editor
 
-// Column definitions (Do not edit!)
-const COLS = {
-  TIMESTAMP: 0,    // Col A
-  DATE: 1,         // Col B
-  DURATION: 2,     // Col C
-  WINNER1: 3,      // Col D
-  WINNER2: 4,      // Col E
-  LOSER1: 5,       // Col F
-  LOSER2: 6,       // Col G
-  SCORE: 7,        // Col H
-  WINNER_SCORE: 8, // Col I
-  LOSER_SCORE: 9,  // Col J
-  LOCATION: 10     // Col K
-};
+const HEADER = ['timestamp', 'date', 'duration', 'winner1', 'winner2', 'loser1', 'loser2', 'score', 'winner_score', 'loser_score', 'location'];
 
 function getOrCreateMatchesSheet() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = spreadsheet.getSheetByName('Matches');
-
   if (!sheet) {
     sheet = spreadsheet.insertSheet('Matches');
-    sheet.appendRow([
-      'timestamp', 'date', 'duration',
-      'winner1', 'winner2', 'loser1', 'loser2',
-      'score', 'winner_score', 'loser_score', 'location'
-    ]);
-
-    const headerRange = sheet.getRange(1, 1, 1, 11);
-    headerRange.setFontWeight('bold');
-    headerRange.setBackground('#4285f4');
-    headerRange.setFontColor('#ffffff');
+    sheet.appendRow(HEADER);
   }
-
   return sheet;
 }
 
-function doGet(e) {
+function reply(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Returns all matches, newest first. The last item of each row tells the app where it is in the sheet.
+function doGet() {
   try {
-    const sheet = getOrCreateMatchesSheet();
-    const data = sheet.getDataRange().getValues();
-    const rows = data.slice(1);
-    const allRows = rows.reverse(); // newest first
-
-    return ContentService
-      .createTextOutput(JSON.stringify(allRows))
-      .setMimeType(ContentService.MimeType.JSON);
-
+    const rows = getOrCreateMatchesSheet().getDataRange().getValues().slice(1);
+    return reply(rows.map((cells, i) => cells.slice(0, HEADER.length).concat({ row: i + 2 })).reverse());
   } catch (error) {
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        status: 'error',
-        message: error.toString()
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply({ status: 'error', message: String(error) });
   }
 }
 
+// Adds a match, or changes one that is already in the sheet
 function doPost(e) {
   const lock = LockService.getScriptLock();
-
   try {
-    lock.tryLock(10000);
-
-    if (!lock.hasLock()) {
-      throw new Error('Another request is being processed. Please try again later.');
-    }
-
+    lock.waitLock(30000);
     const sheet = getOrCreateMatchesSheet();
     const params = JSON.parse(e.postData.contents);
-
-    const newRow = [];
-    newRow[COLS.TIMESTAMP] = new Date();
-    newRow[COLS.DATE] = params.date || '';
-    newRow[COLS.DURATION] = params.duration || 0;
-    newRow[COLS.WINNER1] = params.winner1 || '';
-    newRow[COLS.WINNER2] = params.winner2 || '';
-    newRow[COLS.LOSER1] = params.loser1 || '';
-    newRow[COLS.LOSER2] = params.loser2 || '';
-    newRow[COLS.SCORE] = params.score || '';
-    newRow[COLS.WINNER_SCORE] = params.winner_score || 0;
-    newRow[COLS.LOSER_SCORE] = params.loser_score || 0;
-    newRow[COLS.LOCATION] = params.location || '';
-
-    sheet.appendRow(newRow);
-
-    return ContentService
-      .createTextOutput(JSON.stringify({status: 'success'}))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch (error) {
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        status: 'error',
-        message: error.toString()
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } finally {
-    if (lock.hasLock()) {
-      lock.releaseLock();
+    if (params.action === 'update') {
+      updateMatch(sheet, params);
+    } else {
+      sheet.appendRow([new Date()].concat(HEADER.slice(1).map(name => params[name])));
     }
+    SpreadsheetApp.flush();
+    return reply({ status: 'success' });
+  } catch (error) {
+    return reply({ status: 'error', message: error.message || String(error) });
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
   }
+}
+
+// Changes nothing when the row was edited, moved or deleted after the app read it
+function updateMatch(sheet, params) {
+  const found = params.row >= 2 && params.row <= sheet.getLastRow();
+  const now = found && sheet.getRange(params.row, 1, 1, params.before.length).getValues()[0];
+  if (JSON.stringify(now) !== JSON.stringify(params.before)) throw new Error('ROW_CHANGED');
+  params.changes.forEach(change => sheet.getRange(params.row, change.column).setValue(change.value));
 }
 ```
 
@@ -330,6 +280,11 @@ Once authorized:
 #### ❌ Q3. Only the latest 100 matches appear in the app
 **Cause**: The code in this guide before December 2026 returned at most 100 matches. Your sheet still has all of them.
 **Fix**: Replace the code with the one in [step 2-2](#2-2-paste-tennis-mate-code), then go to **Deploy → Manage deployments → Edit**, choose **New version** and deploy. The URL stays the same.
+
+#### ❓ Q4. How do I correct a saved match?
+In the app, open the past records (지난 기록), tap a date and pick the match under **경기 고치기**. You can change the score, names, date and place. If you do not see it, your sheet still runs the old code: replace it as described in Q3. To delete a match, delete its row in the `Matches` tab.
+
+> ⚠️ Anyone who has the web app URL can read and change your matches. Do not post it publicly. To undo an unwanted change, use **File → Version history** in Google Sheets.
 
 ---
 
