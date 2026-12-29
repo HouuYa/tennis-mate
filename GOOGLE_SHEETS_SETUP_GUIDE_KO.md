@@ -118,134 +118,62 @@ function myFunction() {
 아래 코드를 **전체 복사**하여 붙여넣습니다:
 
 ```javascript
-/* ========================================
-   Tennis Mate - Google Sheets Backend
-   ======================================== */
+// Tennis Mate - Google Sheets Backend
+// Copy this entire code to your Google Apps Script editor
 
-// 컬럼 위치 정의 (수정하지 마세요!)
-const COLS = {
-  TIMESTAMP: 0,    // A열: 기록 시각
-  DATE: 1,         // B열: 경기 날짜
-  DURATION: 2,     // C열: 경기 시간
-  WINNER1: 3,      // D열: 승자1
-  WINNER2: 4,      // E열: 승자2
-  LOSER1: 5,       // F열: 패자1
-  LOSER2: 6,       // G열: 패자2
-  SCORE: 7,        // H열: 점수 (예: "6-4")
-  WINNER_SCORE: 8, // I열: 승자 점수
-  LOSER_SCORE: 9,  // J열: 패자 점수
-  LOCATION: 10     // K열: 경기 장소
-};
+const HEADER = ['timestamp', 'date', 'duration', 'winner1', 'winner2', 'loser1', 'loser2', 'score', 'winner_score', 'loser_score', 'location'];
 
-/**
- * Matches 시트를 가져오거나 없으면 자동 생성
- */
 function getOrCreateMatchesSheet() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = spreadsheet.getSheetByName('Matches');
-
   if (!sheet) {
-    // 시트가 없으면 새로 만들고 헤더 추가
     sheet = spreadsheet.insertSheet('Matches');
-    sheet.appendRow([
-      'timestamp', 'date', 'duration',
-      'winner1', 'winner2', 'loser1', 'loser2',
-      'score', 'winner_score', 'loser_score', 'location'
-    ]);
-
-    // 헤더 행 스타일 적용
-    const headerRange = sheet.getRange(1, 1, 1, 11);
-    headerRange.setFontWeight('bold');
-    headerRange.setBackground('#4285f4');
-    headerRange.setFontColor('#ffffff');
+    sheet.appendRow(HEADER);
   }
-
   return sheet;
 }
 
-/**
- * GET 요청: 저장된 모든 경기 반환 (최신순)
- * Tennis Mate가 시트를 처음 로드할 때 호출됩니다
- */
-function doGet(e) {
+function reply(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Returns all matches, newest first. The last item of each row tells the app where it is in the sheet.
+function doGet() {
   try {
-    const sheet = getOrCreateMatchesSheet();
-    const data = sheet.getDataRange().getValues();
-
-    // 헤더 제거 (첫 번째 행)
-    const rows = data.slice(1);
-
-    // 최신 경기가 앞에 오도록 뒤집기
-    const allRows = rows.reverse();
-
-    return ContentService
-      .createTextOutput(JSON.stringify(allRows))
-      .setMimeType(ContentService.MimeType.JSON);
-
+    const rows = getOrCreateMatchesSheet().getDataRange().getValues().slice(1);
+    return reply(rows.map((cells, i) => cells.slice(0, HEADER.length).concat({ row: i + 2 })).reverse());
   } catch (error) {
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        status: 'error',
-        message: error.toString()
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply({ status: 'error', message: String(error) });
   }
 }
 
-/**
- * POST 요청: 새 경기 기록 추가
- * 경기를 저장할 때 호출됩니다
- */
+// Adds a match, or changes one that is already in the sheet
 function doPost(e) {
-  // 동시 요청 방지를 위한 Lock
   const lock = LockService.getScriptLock();
-
   try {
-    // 최대 10초 대기
-    lock.tryLock(10000);
-
-    if (!lock.hasLock()) {
-      throw new Error('다른 요청이 처리 중입니다. 잠시 후 다시 시도하세요.');
-    }
-
+    lock.waitLock(30000);
     const sheet = getOrCreateMatchesSheet();
     const params = JSON.parse(e.postData.contents);
-
-    // 새 행 데이터 준비
-    const newRow = [];
-    newRow[COLS.TIMESTAMP] = new Date();
-    newRow[COLS.DATE] = params.date || '';
-    newRow[COLS.DURATION] = params.duration || 0;
-    newRow[COLS.WINNER1] = params.winner1 || '';
-    newRow[COLS.WINNER2] = params.winner2 || '';
-    newRow[COLS.LOSER1] = params.loser1 || '';
-    newRow[COLS.LOSER2] = params.loser2 || '';
-    newRow[COLS.SCORE] = params.score || '';
-    newRow[COLS.WINNER_SCORE] = params.winner_score || 0;
-    newRow[COLS.LOSER_SCORE] = params.loser_score || 0;
-    newRow[COLS.LOCATION] = params.location || '';
-
-    // 시트에 행 추가
-    sheet.appendRow(newRow);
-
-    return ContentService
-      .createTextOutput(JSON.stringify({status: 'success'}))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch (error) {
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        status: 'error',
-        message: error.toString()
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } finally {
-    // Lock 해제
-    if (lock.hasLock()) {
-      lock.releaseLock();
+    if (params.action === 'update') {
+      updateMatch(sheet, params);
+    } else {
+      sheet.appendRow([new Date()].concat(HEADER.slice(1).map(name => params[name])));
     }
+    SpreadsheetApp.flush();
+    return reply({ status: 'success' });
+  } catch (error) {
+    return reply({ status: 'error', message: error.message || String(error) });
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
   }
+}
+
+// Changes nothing when the row was edited, moved or deleted after the app read it
+function updateMatch(sheet, params) {
+  const found = params.row >= 2 && params.row <= sheet.getLastRow();
+  const now = found && sheet.getRange(params.row, 1, 1, params.before.length).getValues()[0];
+  if (JSON.stringify(now) !== JSON.stringify(params.before)) throw new Error('ROW_CHANGED');
+  params.changes.forEach(change => sheet.getRange(params.row, change.column).setValue(change.value));
 }
 ```
 
@@ -449,7 +377,13 @@ https://script.google.com/macros/s/AKfycbz...xyz123/exec
 
 #### ❌ 저장한 경기를 고치고 싶어요
 
-앱은 시트에 줄을 추가하기만 합니다. 이미 저장한 경기는 `Matches` 탭에서 직접 고치거나 지우세요.
+1. 앱에서 **지난 기록**을 열고 날짜를 누릅니다
+2. **경기 고치기**에서 고칠 경기를 고릅니다
+3. 점수, 이름, 날짜, 장소를 바꾸고 **저장**을 누릅니다
+
+**경기 고치기**가 보이지 않으면 시트의 코드가 예전 것입니다. [Q3의 해결책](#-q3-경기가-100개가-넘는데-최근-100경기만-보여요)대로 새 코드로 바꾸세요. 경기를 지우려면 `Matches` 탭에서 그 줄을 직접 지웁니다.
+
+> ⚠️ 웹 앱 주소를 아는 사람은 누구나 기록을 보고 고칠 수 있습니다. 주소를 공개된 곳에 올리지 마세요. 잘못 바뀐 내용은 구글 시트의 **파일 → 버전 기록**에서 되돌릴 수 있습니다.
 
 ---
 

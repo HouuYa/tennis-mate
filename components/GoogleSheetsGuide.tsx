@@ -1,62 +1,16 @@
 import React, { useState } from 'react';
 import { X, Copy, Check } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { APPS_SCRIPT_CODE } from '../services/appsScript';
 import { Dialog } from './Dialog';
 
 interface GoogleSheetsGuideProps {
     onClose: () => void;
+    /** 이미 연결한 사람이 시트의 코드만 바꿀 때 */
+    newCode?: boolean;
 }
 
-const APPS_SCRIPT_CODE = `// Tennis Mate - Google Sheets Backend
-// Copy this entire code to your Google Apps Script editor
-
-function getOrCreateMatchesSheet() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = spreadsheet.getSheetByName('Matches');
-
-  // If sheet doesn't exist, create it with headers
-  if (!sheet) {
-    sheet = spreadsheet.insertSheet('Matches');
-    sheet.appendRow(['timestamp', 'date', 'duration', 'winner1', 'winner2', 'loser1', 'loser2', 'score', 'winner_score', 'loser_score', 'location']);
-  }
-  return sheet;
-}
-
-function doGet(e) {
-  const sheet = getOrCreateMatchesSheet();
-
-  // Get all data excluding header
-  const data = sheet.getDataRange().getValues();
-  const rows = data.slice(1);
-
-  // Return all matches (newest first)
-  return ContentService.createTextOutput(JSON.stringify(rows.reverse()))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function doPost(e) {
-  const sheet = getOrCreateMatchesSheet();
-  const params = JSON.parse(e.postData.contents);
-
-  sheet.appendRow([
-    new Date(), // timestamp
-    params.date,
-    params.duration,
-    params.winner1,
-    params.winner2,
-    params.loser1,
-    params.loser2,
-    params.score,
-    params.winner_score,
-    params.loser_score,
-    params.location
-  ]);
-
-  return ContentService.createTextOutput(JSON.stringify({result: 'success'}))
-    .setMimeType(ContentService.MimeType.JSON);
-}`;
-
-export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose }) => {
+export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose, newCode }) => {
     const { showToast } = useToast();
     const [copiedCode, setCopiedCode] = useState(false);
     const [currentStep, setCurrentStep] = useState(1);
@@ -71,7 +25,7 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
         );
     };
 
-    const steps = [
+    const allSteps = [
         {
             title: '새 구글 시트 만들기',
             content: (
@@ -140,9 +94,22 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
             )
         }
     ];
+    const steps = !newCode ? allSteps : [
+        allSteps[1],
+        allSteps[2],
+        {
+            title: '새 버전으로 배포하기',
+            content: (
+                <div className="space-y-3">
+                    <ol className="list-decimal pl-5 space-y-2"><li>오른쪽 위 <strong className="text-ink">배포</strong>(Deploy)를 누르고 <strong className="text-ink">배포 관리</strong>(Manage deployments)를 고릅니다.</li><li>연필 모양 <strong className="text-ink">수정</strong>(Edit)을 누릅니다.</li><li>버전(Version)을 <strong className="text-ink">새 버전</strong>(New version)으로 바꾸고 <strong className="text-ink">배포</strong>를 누릅니다.</li></ol>
+                    <p>주소는 그대로라 앱에서 다시 연결하지 않아도 됩니다. <strong className="text-ink">새 배포</strong>를 고르면 주소가 바뀌니 주의하세요.</p>
+                </div>
+            )
+        }
+    ];
 
     return (
-        <Dialog label="구글 시트 연결 방법" onClose={onClose} className="bg-paper overflow-y-auto">
+        <Dialog label={newCode ? '시트 코드 바꾸는 방법' : '구글 시트 연결 방법'} onClose={onClose} className="bg-paper overflow-y-auto">
             <div className="max-w-md mx-auto px-5 pt-4 pb-8">
                 <div className="flex items-center justify-between">
                     <p role="status" className="text-sm text-ink-soft">{steps.length}단계 중 {currentStep}단계</p>
@@ -158,6 +125,7 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
                 {currentStep === 1 && (
                     <p className="mt-3 bg-warn-tint text-warn rounded-xl p-3 text-sm">
                         PC에서 진행하세요. 구글 시트 모바일 앱에는 Apps Script 메뉴가 없습니다.
+                        {newCode && ' 먼저 PC에서 기록이 담긴 시트를 여세요.'}
                     </p>
                 )}
                 <div className="mt-5 text-ink-soft">{steps[currentStep - 1].content}</div>
@@ -172,7 +140,7 @@ export const GoogleSheetsGuide: React.FC<GoogleSheetsGuideProps> = ({ onClose })
                         onClick={() => currentStep < steps.length ? setCurrentStep(currentStep + 1) : onClose()}
                         className="flex-1 h-12 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors"
                     >
-                        {currentStep < steps.length ? '다음' : '주소 붙여 넣으러 가기'}
+                        {currentStep < steps.length ? '다음' : newCode ? '기록 다시 불러오기' : '주소 붙여 넣으러 가기'}
                     </button>
                 </div>
             </div>

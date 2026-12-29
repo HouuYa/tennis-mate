@@ -18,6 +18,48 @@ const cellTime = (value: unknown) => new Date(cellText(value).replace(/^(\d{4}-\
 /** True for a past match read from the sheet, as opposed to one played in the current session */
 export const isSheetMatch = (match: Match) => match.id.startsWith(SHEET_MATCH_PREFIX);
 
+/** What can be changed in a saved match. names: first team, then second team */
+export interface SheetEdit { names: string[]; scoreA: number; scoreB: number; day: string; location: string }
+
+// Rows are 11 cells wide. Sheets started with the first setup script have 9: no split scores, place in column I
+const locationIndex = (cells: unknown[]) => cells.length > 9 ? 10 : 8;
+const localDateTime = (timestamp: number) => new Date(timestamp).toLocaleString('sv').substring(0, 16);
+
+export const toSheetEdit = (match: Match): SheetEdit => {
+    const cells = match.sheet!.cells;
+    return {
+        names: cells.slice(3, 7).map(cellText),
+        scoreA: match.scoreA,
+        scoreB: match.scoreB,
+        day: localDateTime(match.timestamp).slice(0, 10),
+        location: cellText(cells[locationIndex(cells)])
+    };
+};
+
+/** The winning team goes first in a row */
+const winnerFirst = (names: string[], scoreA: number, scoreB: number) =>
+    scoreB > scoreA
+        ? { names: [...names.slice(2), ...names.slice(0, 2)], winnerScore: scoreB, loserScore: scoreA }
+        : { names, winnerScore: scoreA, loserScore: scoreB };
+
+/** Only the cells that differ, so the sheet's own formatting of the others stays. Columns count from 1 */
+export const sheetChanges = (match: Match, edit: SheetEdit): { column: number; value: string | number }[] => {
+    const { cells } = match.sheet!;
+    const { names, winnerScore, loserScore } = winnerFirst(edit.names.map(n => n.trim()), edit.scoreA, edit.scoreB);
+    const changes: { column: number; value: string | number }[] = [];
+
+    const [day, time] = localDateTime(match.timestamp).split(' ');
+    if (edit.day !== day) changes.push({ column: 2, value: `${edit.day} ${time}` });
+    names.forEach((name, i) => { if (name !== cellText(cells[3 + i])) changes.push({ column: 4 + i, value: name }); });
+    if (winnerScore !== match.scoreA || loserScore !== match.scoreB) {
+        changes.push({ column: 8, value: `${winnerScore}-${loserScore}` });
+        if (cells.length > 9) changes.push({ column: 9, value: winnerScore }, { column: 10, value: loserScore });
+    }
+    const place = locationIndex(cells);
+    if (edit.location.trim() !== cellText(cells[place])) changes.push({ column: place + 1, value: edit.location.trim() });
+    return changes;
+};
+
 /**
  * GoogleSheetsDataService
  *
@@ -127,6 +169,37 @@ export class GoogleSheetsDataService implements DataService {
         return (await this.fetchRows()).length === OLD_SCRIPT_LIMIT;
     }
 
+    /** True when the sheet runs a setup script that cannot change saved matches */
+    async hasOldScript(): Promise<boolean> {
+        return (await this.fetchRows()).some(row => !this.splitRow(row).row);
+    }
+
+    // The setup script adds {row: n} to the end of each row. Older scripts return only the cells
+    private splitRow(row: any[]): { cells: any[]; row?: number } {
+        const last = row[row.length - 1];
+        return typeof last?.row === 'number' ? { cells: row.slice(0, -1), row: last.row } : { cells: row };
+    }
+
+    /** Read the sheet again next time, for example after it got a new script */
+    forgetRows(): void {
+        this.cache = null;
+    }
+
+    /**
+     * Change one saved match. Throws ROW_CHANGED when the row is no longer what the app read.
+     * An older script would add a new row instead, so only matches it marked as editable are accepted.
+     */
+    async updateMatch(match: Match, edit: SheetEdit): Promise<void> {
+        if (!this.webAppUrl || !match.sheet) throw new Error('This match cannot be edited');
+        const changes = sheetChanges(match, edit);
+        if (!changes.length) return;
+        try {
+            await this.postRow({ action: 'update', row: match.sheet.row, before: match.sheet.cells, changes });
+        } finally {
+            this.cache = null;
+        }
+    }
+
     // Places, players and records all need the same rows, so one download serves them all
     private fetchRows(): Promise<any[]> {
         if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.rows;
@@ -151,8 +224,9 @@ export class GoogleSheetsDataService implements DataService {
         const playerMap = new Map<string, Player>();
         const matches: Match[] = [];
 
-        rows.forEach((row, index) => {
+        rows.forEach((sheetRow, index) => {
             try {
+                const { cells: row, row: rowNumber } = this.splitRow(sheetRow);
                 // Row structure from PRD:
                 // A: timestamp, B: date, C: duration, D: winner1, E: winner2, F: loser1, G: loser2, H: score, I: winner_score, J: loser_score, K: location
                 // Flexible parsing:
@@ -244,7 +318,8 @@ export class GoogleSheetsDataService implements DataService {
                     isFinished: true,
                     courtNumber: 1,
                     endTime: Number.isNaN(savedAt) ? timestamp : savedAt,
-                    location: location || undefined
+                    location: location || undefined,
+                    ...(rowNumber && { sheet: { row: rowNumber, cells: row } })
                 };
 
                 matches.push(match);

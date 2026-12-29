@@ -256,10 +256,10 @@
 ### 우선순위: HIGH
 - [x] **관리자 비밀번호 교체** (Netlify·Supabase, 2026-12-24). 예전 비밀번호는 공개 저장소 Tennis_Rules_RAG의 커밋 기록에 남아 있으므로 재사용 금지
 - [x] **서버에서 관리자 권한 확인**: 수정·삭제를 Netlify Function `admin-ops`로 이전 (2026-12-25 배포와 동작 확인)
-- [x] **DB 쓰기 권한(RLS) 축소**: `20261224_restrict_public_admin_writes.sql` 운영 DB에 적용 (2026-12-25. 선수·세션 삭제, 세션 수정). 경기 삭제와 선수 이름 수정은 Cloud 모드가 쓰므로 공개 상태로 남음
-- [ ] **Supabase 새 API 키로 전환** (코드 완료. Edge Function 재배포와 예전 키 끄기가 남음, 기존 `anon`·`service_role` 키는 2027년 초 폐기 예정): 앱의 `VITE_SUPABASE_ANON_KEY`, keep-alive, 규정 관리 화면, Edge Function 2개, 규정 업로드 스크립트
+- [x] **DB 쓰기 권한(RLS) 축소**: `20261224_restrict_public_admin_writes.sql` 운영 DB에 적용 (2026-12-25. 선수·세션 삭제, 세션 수정). 경기 삭제와 선수 이름 수정도 2026-12-29에 관리자 전용으로 변경
+- [ ] **Supabase 새 API 키로 전환** (코드와 Edge Function 재배포 완료. 예전 키 끄기가 남음, 기존 `anon`·`service_role` 키는 2027년 초 폐기 예정): 앱의 `VITE_SUPABASE_ANON_KEY`, keep-alive, 규정 관리 화면, Edge Function 2개, 규정 업로드 스크립트
 - [x] **로그인 시도 횟수 제한**, `admin-auth`를 다른 도메인에서 부르지 못하게 변경 (2026-12-29)
-- [ ] **DB 변경 적용**: 배포 전 `20261229_add_session_players_active.sql`, 배포 후 `20261230_restrict_public_match_delete_and_player_update.sql`
+- [x] **DB 변경 적용**: `20261229_add_session_players_active.sql`, `20261230_restrict_public_match_delete_and_player_update.sql` (2026-12-29)
 - [ ] 웹사이트 보안 헤더 추가
 - [ ] 경기가 1000건이 넘는 선수도 합칠 수 있게 나눠 처리
 - [ ] **규정 ETL 화면 복구**: `AdminETLPage`가 부르는 `etl-tennis-rules`가 배포되어 있지 않음. 관리자 인증을 넣은 뒤 배포하거나, 배포된 `tennis-etl`을 쓰도록 변경. 그때까지 기록 화면의 "규칙 자료 관리" 버튼은 숨김
@@ -317,7 +317,8 @@
 - [x] 100경기 제한 제거 (이미 연결한 사람은 새 코드로 다시 배포해야 적용)
 - [x] 실제 시험용 시트에서 연결, 저장, 불러오기 확인 (2026-12-29)
 - [ ] 경기가 100개 넘는 실제 시트에서 모두 불러오는지 확인
-- [ ] 시트에 저장한 경기를 앱에서 고치기 (점수, 날짜, 장소, 이름). 시트 코드를 한 번 바꿔야 함
+- [x] 시트에 저장한 경기를 앱에서 고치기 (점수, 날짜, 장소, 이름). 이미 연결한 사람은 시트 코드를 한 번 바꿔야 함 (2026-12-29)
+- [ ] 실제 시트에 새 코드를 넣고 경기 고치기 확인
 - [ ] 시트 방식의 백업을 다른 폰에서 가져와 저장하면 같은 경기가 두 번 들어갈 수 있음
 
 ### 두 방식 공통
