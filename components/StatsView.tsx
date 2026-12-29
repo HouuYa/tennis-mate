@@ -8,12 +8,12 @@ import { dayLabel, rankPlayers, shortPlace } from '../utils/records';
 import { isSheetMatch } from '../services/GoogleSheetsDataService';
 import { parseBackup } from '../utils/guestRecords';
 import { downloadJson } from '../utils/download';
-import { BarChart3, Send, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
+import { BarChart3, Send, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight, NotebookPen } from 'lucide-react';
 import { Leaderboard } from './Leaderboard';
 import { ResultShare } from './ResultShare';
 import { InstallApp } from './InstallApp';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
-import { AnalyticsView, RecordsView, StatsAnalysisModal, TennisRulesChatModal } from './laterScreens';
+import { AnalyticsView, NotesView, RecordsView, StatsAnalysisModal, TennisRulesChatModal } from './laterScreens';
 
 export const StatsView: React.FC = () => {
   const { players, matches, exportData, importData, getShareableLink, mode, sessionLocation, sessionDate } = useApp();
@@ -23,6 +23,7 @@ export const StatsView: React.FC = () => {
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [analysisPlayerId, setAnalysisPlayerId] = useState('');
   const [showRecords, setShowRecords] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [showAICoachExpanded, setShowAICoachExpanded] = useState(false);
   const [showStatsAnalysis, setShowStatsAnalysis] = useState(false);
@@ -186,6 +187,22 @@ export const StatsView: React.FC = () => {
         <ChevronRight size={18} className="shrink-0 text-ink-mute" />
       </button>
 
+      <button
+        onClick={() => setShowNotes(true)}
+        className="w-full bg-surface hover:bg-sunken hover:border-court border border-line p-4 rounded-xl flex items-center justify-between group transition-all"
+      >
+        <div className="flex items-center gap-3">
+          <div className="bg-court-tint p-2 rounded-lg text-court">
+            <NotebookPen size={24} />
+          </div>
+          <div className="text-left">
+            <h3 className="font-bold text-ink group-hover:text-court">내 노트</h3>
+            <p className="text-xs text-ink-mute">오늘 경기를 적고 AI로 돌아보기</p>
+          </div>
+        </div>
+        <ChevronRight size={18} className="shrink-0 text-ink-mute" />
+      </button>
+
       {/* AI Coach Section - Collapsible like Advanced Analytics */}
       {showAICoach && (
         <div className="space-y-3">
@@ -275,6 +292,7 @@ export const StatsView: React.FC = () => {
       )}
 
       {showAnalytics && <AnalyticsView initialPlayerId={analysisPlayerId} onClose={() => setShowAnalytics(false)} />}
+      {showNotes && <NotesView onClose={() => setShowNotes(false)} />}
       {showRecords && <RecordsView onClose={() => setShowRecords(false)} />}
       {showStatsAnalysis && (
         <StatsAnalysisModal
@@ -289,7 +307,7 @@ export const StatsView: React.FC = () => {
           <h3 className="font-bold">백업</h3>
           <p className="mt-1 text-sm text-ink-soft">
             {mode === 'LOCAL'
-              ? '지난 모임까지 모든 기록을 파일로 남깁니다. 폰을 바꿀 때도 이 파일을 쓰세요.'
+              ? '지난 모임까지 모든 기록을 파일로 남깁니다. 폰을 바꿀 때도 이 파일을 쓰세요. 내 노트는 노트 화면에서 따로 저장합니다.'
               : mode === 'CLOUD'
                 ? '지금 모임의 선수와 경기를 파일로 남깁니다. 이 파일은 공용 기록으로 가져올 수 없습니다.'
                 : '지금 모임의 선수와 경기를 파일로 남깁니다.'}

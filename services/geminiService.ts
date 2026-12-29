@@ -1,6 +1,7 @@
 import type { GenerateContentParameters } from "@google/genai";
 import { Player, Match } from "../types";
-import { AI_INSTRUCTION, API_ERROR_KEYWORDS } from "../constants";
+import type { reviewData } from "../utils/notes";
+import { AI_INSTRUCTION, NOTE_INSTRUCTION, API_ERROR_KEYWORDS } from "../constants";
 
 const GEMINI_API_KEY_STORAGE = 'tennis-mate-gemini-api-key';
 const GEMINI_MODEL_STORAGE = 'tennis-mate-gemini-model';
@@ -157,13 +158,6 @@ export const generateAIAnalysis = async (
   matches: Match[],
   userApiKey?: string
 ): Promise<string> => {
-  // Priority: userApiKey > stored key > env key
-  const apiKey = userApiKey || getStoredApiKey() || import.meta.env.VITE_GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("Gemini API 키가 없습니다. 키를 먼저 등록해 주세요.");
-  }
-
   // Prepare data summary for the model
   const finished = matches.filter(m => m.isFinished);
   const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
@@ -183,11 +177,26 @@ export const generateAIAnalysis = async (
     }))
   };
 
+  return ask(`Here is the tennis club data: ${JSON.stringify(dataSummary)}`, AI_INSTRUCTION, userApiKey);
+};
+
+/** 내 노트와 그날 경기를 함께 돌아본 글 */
+export const generateNoteReview = (data: ReturnType<typeof reviewData>): Promise<string> =>
+  ask(`Here are my notes and matches: ${JSON.stringify(data)}`, NOTE_INSTRUCTION);
+
+const ask = async (contents: string, systemInstruction: string, userApiKey?: string): Promise<string> => {
+  // Priority: userApiKey > stored key > env key
+  const apiKey = userApiKey || getStoredApiKey() || import.meta.env.VITE_GEMINI_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("Gemini API 키가 없습니다. 키를 먼저 등록해 주세요.");
+  }
+
   try {
     const response = await generate(apiKey, {
-      contents: `Here is the tennis club data: ${JSON.stringify(dataSummary)}`,
+      contents,
       config: {
-        systemInstruction: AI_INSTRUCTION,
+        systemInstruction,
         temperature: 0.7,
       }
     });
@@ -204,6 +213,10 @@ export const generateAIAnalysis = async (
     // Handle invalid API key error
     if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.INVALID_KEY)) {
       throw new Error("API 키가 맞지 않습니다. 키를 다시 확인해 주세요.");
+    }
+
+    if (error instanceof Error && errorContainsKeywords(error.message, API_ERROR_KEYWORDS.OVERLOADED)) {
+      throw new Error("지금 Google AI를 쓰는 사람이 많아 답을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
     }
 
     throw new Error("분석하지 못했습니다. 인터넷 연결과 선택한 AI 모델을 확인해 주세요.");

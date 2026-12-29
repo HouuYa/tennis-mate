@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Loader2, NotebookPen, Pencil } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { SheetEdit } from '../services/GoogleSheetsDataService';
@@ -10,6 +10,7 @@ import { AnalyticsView } from './AnalyticsView';
 import { Dialog } from './Dialog';
 import { GoogleSheetsGuide } from './GoogleSheetsGuide';
 import { Leaderboard } from './Leaderboard';
+import { NotesView } from './NotesView';
 import { ResultShare } from './ResultShare';
 import { SheetMatchEditor } from './SheetMatchEditor';
 
@@ -29,6 +30,7 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Match | null>(null);
   const [showNewCode, setShowNewCode] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +81,15 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <h2 className="text-xl">지난 기록</h2>
           <button onClick={onClose} className="h-11 px-4 -mr-4 rounded-lg text-ink-soft hover:bg-sunken">닫기</button>
         </div>
+
+        <button onClick={() => setShowNotes(true)} className="mt-5 w-full bg-surface border border-line rounded-xl p-4 flex items-center gap-3 text-left hover:border-court transition-colors">
+          <NotebookPen size={20} className="shrink-0 text-court" />
+          <span className="flex-1">
+            <span className="block font-bold">내 노트</span>
+            <span className="block text-sm text-ink-mute mt-0.5">경기를 돌아보며 적고 AI로 정리하기</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-ink-mute" />
+        </button>
 
         {failed ? (
           <div role="alert" className="text-center py-16 space-y-4">
@@ -200,6 +211,7 @@ export const RecordsView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </div>
 
       {playerId && <AnalyticsView initialPlayerId={playerId} allTime onClose={() => setPlayerId(null)} />}
+      {showNotes && <NotesView onClose={() => setShowNotes(false)} />}
       {editing && <SheetMatchEditor match={editing} players={players} onSave={edit => saveEdit(editing, edit)} onClose={() => setEditing(null)} />}
       {showNewCode && <GoogleSheetsGuide newCode onClose={() => { setShowNewCode(false); setRecords(null); setAttempt(a => a + 1); }} />}
     </Dialog>

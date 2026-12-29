@@ -5,6 +5,7 @@ import { ErrorScreen } from './ErrorScreen';
 const load = {
   admin: () => import('./AdminPage').then(m => ({ default: m.AdminPage })),
   analytics: () => import('./AnalyticsView').then(m => ({ default: m.AnalyticsView })),
+  notes: () => import('./NotesView').then(m => ({ default: m.NotesView })),
   records: () => import('./RecordsView').then(m => ({ default: m.RecordsView })),
   statsAnalysis: () => import('./StatsAnalysisModal').then(m => ({ default: m.StatsAnalysisModal })),
   rulesChat: () => import('./TennisRulesChatModal').then(m => ({ default: m.TennisRulesChatModal })),
@@ -25,6 +26,7 @@ const later = <P extends object>(get: () => Promise<{ default: React.ComponentTy
 
 export const AdminPage = later(load.admin);
 export const AnalyticsView = later(load.analytics);
+export const NotesView = later(load.notes);
 export const RecordsView = later(load.records);
 export const StatsAnalysisModal = later(load.statsAnalysis);
 export const TennisRulesChatModal = later(load.rulesChat);

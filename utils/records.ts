@@ -18,7 +18,7 @@ export const monthKey = (timestamp: number) => {
     const d = new Date(timestamp);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 };
-const dayKey = (timestamp: number) => `${monthKey(timestamp)}-${pad(new Date(timestamp).getDate())}`;
+export const dayKey = (timestamp: number) => `${monthKey(timestamp)}-${pad(new Date(timestamp).getDate())}`;
 
 export const monthLabel = (key: string) => `${Number(key.slice(0, 4))}년 ${Number(key.slice(5))}월`;
 export const dayLabel = (timestamp: number) => {
