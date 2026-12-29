@@ -91,6 +91,7 @@ npm run build    # does not type-check
 - Saving to Google Sheets always adds a row, so a saved match must never be sent again. Only `updateMatch` changes a row, and only one the script marked with `{row: n}`: an older script would add a row instead. Players there are identified by name.
 - Users have real records under the current localStorage keys. If a key or format changes, keep reading the old one.
 - The Apps Script exists in three places: `services/appsScript.ts` and both `GOOGLE_SHEETS_SETUP_GUIDE_*.md`. A test compares them. Scripts that users already deployed do not update, so the app must keep working with the old one (100 rows, 9 columns).
+- Personal notes (`utils/notes.ts`) stay on the phone in all three modes. Never write them to the sheet or Supabase; they leave the phone only when the user asks the AI.
 - Stats are derived from matches. Do not store them.
 - In `CLOUD`, saved matches are deleted and players are renamed only on the admin page. Do not add those writes to the public screens.
 

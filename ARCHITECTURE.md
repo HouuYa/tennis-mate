@@ -121,6 +121,7 @@ sequenceDiagram
 | `tennis-mate-draft-CLOUD-{모임 id}` | 공용 기록에 저장하기 전의 모임 |
 | `tennis-mate-current-session-id` | 열려 있는 공용 모임 |
 | `tennis-mate-{guest,sheets,cloud}-session-ready` | 새로고침 뒤 시작 화면을 건너뛸지 여부 |
+| `tennis-mate-notes-v1` | 내 노트와 내 이름. 저장 방식이 바뀌어도 그대로 둠 |
 | `tennis-mate-gemini-api-key`, `tennis-mate-gemini-model` | 사용자의 Gemini 키와 모델 |
 
 관리자 토큰만 `sessionStorage`의 `tennis-mate-admin-token`에 둡니다. 탭을 닫으면 사라집니다.
@@ -318,6 +319,7 @@ sequenceDiagram
 사용자가 자기 Gemini 키를 앱에 넣어야 쓸 수 있습니다. 키는 그 브라우저에만 보관합니다.
 
 - **경기 분석**: 브라우저가 경기 기록을 Gemini로 직접 보냅니다(`services/geminiService.ts`).
+- **내 노트 돌아보기**: 브라우저가 최근 노트 30개와 그날 내 경기를 Gemini로 직접 보냅니다. 아래에서 따로 설명합니다.
 - **규칙 질문**: `tennis-rag-query`가 질문과 가까운 규정을 찾아 Gemini에 함께 넘깁니다.
 
 ```mermaid
@@ -339,6 +341,22 @@ sequenceDiagram
     E-->>A: 답변과 출처
     A->>A: HTML 정화 후 표시
 ```
+
+### 내 노트
+
+앱에 회원 로그인이 없어서 노트를 시트나 공용 기록에 올리면 다른 사람도 읽을 수 있습니다. 그래서 노트는 localStorage에만 두고, 사용자가 **AI로 돌아보기**를 누를 때만 Gemini로 보냅니다.
+
+```mermaid
+flowchart LR
+    N["내 노트<br/>(이 폰)"] --> R["reviewData<br/>날짜와 이름으로 묶고<br/>승패를 셈"]
+    M["경기 기록<br/>(getAllRecords)"] --> R
+    R -->|버튼을 누를 때만| G["Gemini"]
+    G --> V["돌아본 글"]
+```
+
+- 선수 id는 저장 방식마다 달라서 사용자가 적은 이름으로 내 경기를 찾습니다.
+- 승패는 `utils/notes.ts`가 세어 넘깁니다. AI에게 맡기면 틀릴 수 있기 때문입니다.
+- 기록을 불러오지 못하거나 이름이 없으면 노트만 보내고 화면에 그렇게 알립니다.
 
 ### 모델 고르기
 
