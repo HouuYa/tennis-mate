@@ -48,8 +48,6 @@ export class LocalDataService implements DataService {
     // Optional methods - implemented for consistency if needed, 
     // but saveState handles everything for LocalStorage usually.
     async addPlayer(player: Player): Promise<void> { /* handled by saveState */ }
-    async updatePlayer(player: Player): Promise<void> { /* handled by saveState */ }
     async saveMatch(match: Match): Promise<void> { /* handled by saveState */ }
-    async deleteMatch(matchId: string): Promise<void> { /* handled by saveState */ }
     async addFeedMessage(message: FeedMessage): Promise<void> { /* handled by saveState */ }
 }

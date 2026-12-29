@@ -7,7 +7,13 @@ export type AdminOp =
   | { type: "edit-location"; sessionId: string; newLocation: string }
   | { type: "delete-session"; sessionId: string }
   | { type: "edit-score"; matchId: string; newScoreA: number; newScoreB: number }
-  | { type: "delete-match"; matchId: string };
+  | { type: "delete-match"; matchId: string }
+  | { type: "restore"; backup: AdminBackup };
+
+export type AdminBackup = Record<"players" | "sessions" | "session_players" | "matches", Record<string, unknown>[]>;
+
+// 다른 표가 가리키는 표부터 넣는다
+const RESTORE_ORDER = [["players", "id"], ["sessions", "id"], ["session_players", "session_id,player_id"], ["matches", "id"]] as const;
 
 // 실패하거나 바뀐 행이 없으면 에러를 던져 화면에 알린다
 async function mustAffect(query: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) {
@@ -75,6 +81,18 @@ export async function runAdminOp(db: SupabaseClient, op: AdminOp): Promise<void>
         if (moveError) throw new Error(moveError.message);
       }
       return mustAffect(db.from("players").delete().eq("id", removeId).select());
+    }
+    // 백업한 때의 내용으로 되돌린다. 그 뒤에 새로 생긴 행은 건드리지 않는다
+    case "restore": {
+      if (RESTORE_ORDER.some(([table]) => !Array.isArray(op.backup?.[table]))) throw new Error("관리자 화면에서 만든 백업 파일이 아닙니다");
+      for (const [table, key] of RESTORE_ORDER) {
+        const rows = op.backup[table];
+        for (let i = 0; i < rows.length; i += 500) {
+          const { error } = await db.from(table).upsert(rows.slice(i, i + 500), { onConflict: key });
+          if (error) throw new Error(error.message);
+        }
+      }
+      return;
     }
     default:
       throw new Error("알 수 없는 작업입니다");

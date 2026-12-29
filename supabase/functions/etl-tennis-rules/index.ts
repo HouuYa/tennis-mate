@@ -165,7 +165,8 @@ async function processChunks(
   apiKey: string
 ): Promise<{ inserted: number; errors: number }> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  // 새 비밀 키(sb_secret_)를 먼저 쓰고, 없으면 예전 키를 쓴다
+  const supabaseKey = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
   if (!supabaseUrl || !supabaseKey) {
     throw new Error('Supabase credentials not configured');

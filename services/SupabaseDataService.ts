@@ -122,7 +122,7 @@ export class SupabaseDataService implements DataService {
         const [playersData, matchesData] = await Promise.all([
             executeSupabaseQuery(
                 supabase.from('session_players')
-                    .select('player_id, players(*)')
+                    .select('*, players(*)')
                     .eq('session_id', sessionId),
                 'Failed to load session players:'
             ),
@@ -148,11 +148,18 @@ export class SupabaseDataService implements DataService {
         // Remember the session only after it actually loaded
         this.setCurrentSessionId(sessionId);
 
+        // Taken off the list: with a match they left early, without one they are not part of this meeting
+        const goneIds = new Set(playersData.filter((item: any) => item.active === false).map((item: any) => item.player_id));
+        const playedIds = new Set(matchesData.flatMap((m: any) =>
+            [m.team_a?.player1Id, m.team_a?.player2Id, m.team_b?.player1Id, m.team_b?.player2Id]
+        ));
+        const roster = playersData.map((item: any) => item.players).filter((p: any) => !goneIds.has(p.id) || playedIds.has(p.id));
+
         // Transform Players
-        const players: Player[] = [...playersData.map((item: any) => item.players), ...missingPlayers].map((p: any) => ({
+        const players: Player[] = [...roster, ...missingPlayers].map((p: any) => ({
             id: p.id,
             name: p.name,
-            active: true, // Default to true when loading? Or need to store active state?
+            active: !goneIds.has(p.id),
             stats: { // We need to calculate stats from matches or store them?
                 // Ideally prompt app to recalculate stats from matches history
                 matchesPlayed: 0, wins: 0, losses: 0, draws: 0,
@@ -203,26 +210,24 @@ export class SupabaseDataService implements DataService {
     async addPlayer(player: Player): Promise<void> {
         if (!this.currentSessionId) throw new Error("No active session");
 
-        // 1. Ensure player exists in master 'players' table using upsert for safety
+        // 1. Ensure player exists in master 'players' table. An existing row stays as it is: names are changed by the admin only
         await executeSupabaseQuery(
-            supabase.from('players').upsert({ id: player.id, name: player.name }, { onConflict: 'id' }),
+            supabase.from('players').upsert({ id: player.id, name: player.name }, { onConflict: 'id', ignoreDuplicates: true }),
             'Failed to upsert player:'
         );
 
-        // 2. Add to session_players (use upsert to avoid duplicate key errors)
-        await executeSupabaseQuery(
-            supabase.from('session_players').upsert(
-                { session_id: this.currentSessionId, player_id: player.id },
-                { onConflict: 'session_id,player_id' }
-            ),
-            'Failed to add player to session:'
-        );
+        // 2. Add to session_players
+        await this.setPlayerActive(player.id, true);
     }
 
-    async updatePlayer(player: Player): Promise<void> {
+    /** Who is here: false for a player who left or was taken off the list */
+    async setPlayerActive(playerId: string, active: boolean): Promise<void> {
         await executeSupabaseQuery(
-            supabase.from('players').update({ name: player.name }).eq('id', player.id),
-            'Failed to update player:'
+            supabase.from('session_players').upsert(
+                { session_id: this.currentSessionId, player_id: playerId, active },
+                { onConflict: 'session_id,player_id' }
+            ),
+            'Failed to update the lineup:'
         );
     }
 
@@ -246,13 +251,6 @@ export class SupabaseDataService implements DataService {
         await executeSupabaseQuery(
             supabase.from('matches').upsert(payload),
             'Failed to save match:'
-        );
-    }
-
-    async deleteMatch(matchId: string): Promise<void> {
-        await executeSupabaseQuery(
-            supabase.from('matches').delete().eq('id', matchId),
-            'Failed to delete match:'
         );
     }
 

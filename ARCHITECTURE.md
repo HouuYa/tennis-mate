@@ -31,7 +31,7 @@ flowchart TB
 | 위치 | 하는 일 |
 |---|---|
 | `App.tsx` | 저장 방식에 맞는 시작 화면과 탭 표시 |
-| `components/` | 화면. 팝업과 전체 화면 창은 `Dialog.tsx`를 함께 씀 |
+| `components/` | 화면. 팝업과 전체 화면 창은 `Dialog.tsx`를 함께 씀. 큰 화면은 `laterScreens.tsx`를 거쳐 나중에 불러옴 |
 | `context/AppContext.tsx` | 선수, 경기, 저장 상태와 이를 바꾸는 함수 |
 | `services/` | 저장 방식별 읽기와 쓰기, Gemini 호출, 관리자 로그인 |
 | `utils/` | 대진표, 순위, 공유 글, 임시 저장 등 화면과 무관한 계산 |
@@ -55,6 +55,8 @@ flowchart TB
 | 저장 시점 | 바뀔 때마다 | "지금 저장", "모임 마치기" | "지금 저장", "모임 마치기" |
 | 선수 구분 | 앱이 만든 id | 이름 | DB의 id |
 | 저장한 경기 수정 | 가능 | 시트에서 직접 | 다시 저장하면 덮어씀 |
+| 저장한 경기 삭제 | 가능 | 시트에서 직접 | 관리자 화면에서 |
+| 선수 이름 변경 | 가능 | 저장 전까지 | 관리자 화면에서 |
 
 ### 모임 하나의 흐름
 
@@ -183,7 +185,7 @@ flowchart TD
 - 1개에서 2개로 바꾸면 시작하지 않은 경기를 다시 짭니다. 2번 코트 경기에 점수가 있으면 1개로 줄일 수 없습니다.
 - 코트 수는 이 폰의 모임 기록과 공유 링크에 들어갑니다. 공용 기록에는 끝난 경기의 코트 번호만 남습니다.
 
-먼저 간 선수는 지우지 않고 `active: false`로 바꿉니다. 이미 뛴 경기와 순위에 이름이 남아야 하기 때문입니다.
+먼저 간 선수는 지우지 않고 `active: false`로 바꿉니다. 이미 뛴 경기와 순위에 이름이 남아야 하기 때문입니다. 함께 보기 방식에서는 `session_players.active`에도 적어 다른 폰에서 같은 명단이 보입니다.
 
 ## 5. 순위와 분석
 
@@ -216,6 +218,7 @@ erDiagram
     session_players {
         uuid session_id PK,FK
         uuid player_id PK,FK
+        boolean active
         timestamptz joined_at
     }
     matches {
@@ -239,10 +242,12 @@ erDiagram
 
 | 테이블 | 조회 | 추가 | 수정 | 삭제 |
 |---|---|---|---|---|
-| `players` | 공개 | 공개 | 공개 | 관리자 |
+| `players` | 공개 | 공개 | 관리자 | 관리자 |
 | `sessions` | 공개 | 공개 | 관리자 | 관리자 |
 | `session_players` | 공개 | 공개 | 공개 | 관리자 |
-| `matches` | 공개 | 공개 | 공개 | 공개 |
+| `matches` | 공개 | 공개 | 공개 | 관리자 |
+
+표는 `20261230_restrict_public_match_delete_and_player_update.sql`까지 적용한 상태입니다. 이 파일은 새 버전을 배포한 뒤에 적용합니다. 순서는 [DEPLOYMENT.md](./DEPLOYMENT.md#db를-바꾸는-순서)에 있습니다.
 
 `supabase_schema.sql`을 다시 실행하면 삭제 권한이 전부 공개로 돌아갑니다. 새 DB를 만들 때는 이 파일을 실행한 뒤 `supabase/migrations/`를 날짜순으로 적용하세요.
 
@@ -276,9 +281,13 @@ sequenceDiagram
     P-->>M: 결과를 확인할 때까지 표시
 ```
 
-비밀번호와 비밀 키는 Netlify 환경 변수에만 있습니다. 비밀 키는 DB 권한 규칙을 건너뛰므로 `admin-ops` 밖에서 쓰지 않습니다. 작업 종류는 이름 변경, 선수 삭제, 선수 합치기, 장소 수정, 모임 삭제, 점수 수정, 경기 삭제입니다.
+비밀번호와 비밀 키는 Netlify 환경 변수에만 있습니다. 비밀 키는 DB 권한 규칙을 건너뛰므로 `admin-ops` 밖에서 쓰지 않습니다. 작업 종류는 이름 변경, 선수 삭제, 선수 합치기, 장소 수정, 모임 삭제, 점수 수정, 경기 삭제, 백업으로 되돌리기입니다.
 
-백업을 만들지 못하면 아무것도 적용하지 않습니다(`utils/adminBackup.ts`). 파일에는 `players`, `sessions`, `session_players`, `matches`의 모든 행이 들어갑니다. 파일로 되돌리는 화면은 아직 없습니다.
+화면은 토큰의 만료 시각만 보고 로그인 여부를 정합니다. 실제 권한은 작업할 때마다 `admin-ops`가 확인합니다. 로그인은 한 곳에서 3분에 10번까지만 받습니다.
+
+백업을 만들지 못하면 아무것도 적용하지 않습니다(`utils/adminBackup.ts`). 파일에는 `players`, `sessions`, `session_players`, `matches`의 모든 행이 들어갑니다. 
+
+되돌릴 때는 **백업** 메뉴에서 파일을 고릅니다. 먼저 지금 기록을 새 파일로 저장하고 `players`, `sessions`, `session_players`, `matches` 순으로 다시 넣습니다. id가 같은 행은 백업한 때의 내용으로 덮어쓰고 그 뒤에 생긴 행은 그대로 둡니다. 중간에 끊겨도 같은 파일로 다시 하면 됩니다.
 
 두 선수가 같은 경기에 나온 적이 있으면 합치기를 거절합니다. 한 경기에 같은 사람이 두 번 들어가게 되기 때문입니다.
 
@@ -309,6 +318,23 @@ sequenceDiagram
     A->>A: HTML 정화 후 표시
 ```
 
+### 모델 고르기
+
+모델 이름을 코드에 적어 두면 Google이 그 모델을 내릴 때마다 앱을 고쳐야 합니다. 그래서 목록은 사용자의 키로 Google에서 불러옵니다.
+
+```mermaid
+flowchart TD
+    A["Google에 모델 목록 요청"] --> B["긴 글을 읽고 추론하는<br/>모델만 남김"]
+    B --> C{"고른 모델이<br/>목록에 있나?"}
+    C -->|예| D["그 모델로 답변"]
+    C -->|아니요| E["기본 모델로 바꿈"] --> D
+    D --> F{"모델 없음(404)?"}
+    F -->|예| E
+    F -->|아니요| G["답변 표시"]
+```
+
+기본 모델은 `gemini-flash-lite-latest`입니다. `-latest`가 붙은 이름은 Google이 최신 버전으로 연결해 줍니다.
+
 규정은 `tennis_rules` 테이블에 있으며 [Tennis_Rules_RAG](https://github.com/HouuYa/Tennis_Rules_RAG)와 같이 씁니다. 이 테이블이나 함수를 바꿀 때는 두 앱을 모두 확인하세요.
 
 ## 9. 화면을 고칠 때
@@ -318,13 +344,17 @@ sequenceDiagram
 - 창을 새로 만들 때는 `Dialog`를 씁니다. 초점 이동, Escape로 닫기, 닫은 뒤 원래 버튼으로 돌아가기가 들어 있습니다.
 - 폭 360px 화면에서 먼저 확인합니다.
 
+### 큰 화면은 나중에 불러오기
+
+관리자, 지난 기록, 선수별 분석, AI 화면은 첫 화면이 뜬 뒤에 받습니다. 앱을 열고 2초 뒤에 미리 받아 두므로 코트에서 인터넷이 끊겨도 열립니다. 새로 만드는 큰 화면은 `components/laterScreens.tsx`에 추가하세요. 화면을 그리다 오류가 나면 `ErrorScreen`이 안내와 새로고침 버튼을 보여 줍니다.
+
 ### 홈 화면에 추가
 
 `public/manifest.webmanifest`와 `public/icons/`가 앱 이름과 아이콘을 정합니다. 크롬 계열에서는 브라우저의 설치 창을 띄웁니다. 그럴 수 없는 폰에서는 `InstallApp`이 방법을 안내합니다(`utils/install.ts`). 서비스 워커는 없으므로 앱을 열 때는 인터넷이 필요합니다.
 
 ## 10. 테스트와 배포
 
-`npm test`는 `utils`, `services`, `netlify`의 단위 테스트를 실행합니다. GitHub에서 `main`을 대상으로 Pull Request를 열면 Netlify가 미리보기 사이트를 만듭니다. 합치면 운영 사이트에 배포됩니다.
+`npm test`는 `utils`, `services`, `netlify`의 단위 테스트를 실행합니다. GitHub에서 `main`을 대상으로 Pull Request를 열면 Netlify가 미리보기 사이트를 만듭니다. 합치면 운영 사이트에 배포됩니다. Netlify는 빌드하기 전에 테스트를 실행하며 하나라도 실패하면 배포하지 않습니다.
 
 운영 DB와 미리보기 사이트의 DB는 같습니다. 미리보기에서 저장하거나 지운 내용은 실제 기록에 그대로 반영됩니다.
 

@@ -60,6 +60,7 @@ export const QuickEntryPanel: React.FC = () => {
             supabase.from('players').select('id, name').order('name'),
             supabase.from('sessions').select('id, played_at, location').order('played_at', { ascending: false })
         ]);
+        if (playersRes.error || sessionsRes.error) showToast('선수와 모임 목록을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.', 'error', 8000);
         if (playersRes.data) setPlayers(playersRes.data);
         if (sessionsRes.data) setSessions(sessionsRes.data);
         setLoading(false);

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { adminLogin, verifyAdminToken, adminLogout, runAdminOp } from '../services/adminAuthService';
-import type { AdminOp } from '../netlify/lib/adminOps';
+import { adminLogin, isAdminLoggedIn, adminLogout, runAdminOp } from '../services/adminAuthService';
+import type { AdminBackup, AdminOp } from '../netlify/lib/adminOps';
 import { useToast } from '../context/ToastContext';
 import { QuickEntryPanel } from './QuickEntryPanel';
 import { createAdminBackup } from '../utils/adminBackup';
 import { downloadJson } from '../utils/download';
-import { Shield, Users, Calendar, Edit3, Trash2, Save, X, Plus, ChevronDown, ChevronUp, ArrowLeft, Loader2, Merge, Undo2, AlertTriangle, Check } from 'lucide-react';
+import { Shield, Users, Calendar, Edit3, Trash2, Save, X, Plus, ChevronDown, ChevronUp, ArrowLeft, Loader2, Merge, Undo2, AlertTriangle, Check, Download } from 'lucide-react';
 import { Tab } from '../types';
 
 interface Props {
@@ -73,13 +73,13 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
   const { showToast } = useToast();
 
   // Auth state
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(isAdminLoggedIn);
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [authError, setAuthError] = useState('');
 
   // Tab state
-  const [activeSection, setActiveSection] = useState<'entry' | 'players' | 'sessions'>('entry');
+  const [activeSection, setActiveSection] = useState<'entry' | 'players' | 'sessions' | 'backup'>('entry');
 
   // Data state (original from DB)
   const [players, setPlayers] = useState<AdminPlayer[]>([]);
@@ -170,18 +170,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     return [];
   }, [pendingOps, activeSection]);
 
-  // Verify saved token on mount (server-side validation)
   const [loginLoading, setLoginLoading] = useState(false);
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      const valid = await verifyAdminToken();
-      if (valid) {
-        setIsAuthenticated(true);
-      }
-    };
-    checkAuth();
-  }, []);
 
   // Load data when authenticated
   useEffect(() => {
@@ -232,13 +221,14 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
         supabase.from('sessions').select('*').order('played_at', { ascending: false })
       ]);
 
-      if (playersRes.data) setPlayers(playersRes.data);
-      if (sessionsRes.data) setSessions(sessionsRes.data);
+      if (playersRes.error || sessionsRes.error) throw playersRes.error ?? sessionsRes.error;
+      setPlayers(playersRes.data);
+      setSessions(sessionsRes.data);
       // Clear pending ops on fresh load
       setPendingOps([]);
     } catch (error) {
       console.error('Failed to load admin data:', error);
-      showToast('데이터를 불러오지 못했습니다', 'error');
+      showToast('기록을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.', 'error', 8000);
     } finally {
       setLoading(false);
     }
@@ -349,6 +339,53 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     setPendingOps(prev => prev.filter(op => op.id !== opId));
   };
 
+  // --- Backup and restore ---
+  const makeBackup = async () => {
+    const backup = {
+      text: await createAdminBackup(supabase),
+      fileName: `tennis-mate-전체기록-${new Date().toLocaleString('sv').replace(/[ :]/g, '-')}.json`
+    };
+    downloadJson(backup.text, backup.fileName);
+    return backup;
+  };
+
+  const handleBackup = async () => {
+    try {
+      await makeBackup();
+      showToast('백업 파일을 저장했습니다.', 'success');
+    } catch (err) {
+      console.error('[Admin] Backup failed:', err);
+      showToast('백업 파일을 만들지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+    }
+  };
+
+  const handleRestore = async (file: File) => {
+    let saved: AdminBackup & { createdAt?: string };
+    try {
+      saved = JSON.parse(await file.text());
+      if (![saved.players, saved.sessions, saved.session_players, saved.matches].every(Array.isArray)) throw new Error('not an admin backup');
+    } catch {
+      showToast('관리자 화면에서 만든 백업 파일이 아닙니다.', 'error');
+      return;
+    }
+    const when = saved.createdAt ? new Date(saved.createdAt).toLocaleString('ko-KR') : '백업한 때';
+    if (!window.confirm(`${when}의 기록으로 되돌릴까요?\n선수 ${saved.players.length}명, 모임 ${saved.sessions.length}건, 경기 ${saved.matches.length}건입니다.\n\n지운 기록은 돌아오고, 고친 이름과 점수는 그때 내용으로 바뀝니다. 그 뒤에 새로 넣은 기록은 그대로 둡니다. 되돌리기 전에 지금 기록도 파일로 저장합니다.`)) return;
+
+    setCommitting(true);
+    setCommitResult(null);
+    try {
+      const backup = await makeBackup().catch(() => { throw new Error('지금 기록을 백업하지 못해 아무것도 바꾸지 않았습니다'); });
+      const { players, sessions, session_players, matches } = saved;
+      await runAdminOp({ type: 'restore', backup: { players, sessions, session_players, matches } });
+      setCommitResult({ message: '백업한 때의 기록으로 되돌렸습니다.', errors: [], backup });
+    } catch (err) {
+      console.error('[Admin] Restore failed:', err);
+      setCommitResult({ message: '되돌리지 못했습니다. 일부만 바뀌었을 수 있으니 같은 파일로 다시 시도해 주세요.', errors: [err instanceof Error ? err.message : String(err)] });
+    }
+    await loadAllData();
+    setCommitting(false);
+  };
+
   // --- Commit all pending ops ---
   const handleCommitAll = async () => {
     setShowConfirmModal(false);
@@ -361,11 +398,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
     let backup: { text: string; fileName: string } | undefined;
     if (opsToCommit.some(losesData)) {
       try {
-        backup = {
-          text: await createAdminBackup(supabase),
-          fileName: `tennis-mate-전체기록-${new Date().toLocaleString('sv').replace(/[ :]/g, '-')}.json`
-        };
-        downloadJson(backup.text, backup.fileName);
+        backup = await makeBackup();
       } catch (err) {
         console.error('[Admin] Backup failed:', err);
         showToast('백업 파일을 만들지 못해 아무것도 바꾸지 않았습니다. 인터넷 연결을 확인하고 다시 적용해 주세요.', 'error', 8000);
@@ -557,6 +590,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
           { key: 'entry' as const, label: '경기 입력', icon: <Plus size={14} /> },
           { key: 'players' as const, label: '선수', icon: <Users size={14} /> },
           { key: 'sessions' as const, label: '모임', icon: <Calendar size={14} /> },
+          { key: 'backup' as const, label: '백업', icon: <Download size={14} /> },
         ]).map(tab => (
           <button
             key={tab.key}
@@ -566,7 +600,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
               setActiveSection(tab.key);
             }}
             aria-pressed={activeSection === tab.key}
-            className={`flex items-center gap-1 text-sm font-bold h-11 px-4 rounded-lg transition-colors ${
+            className={`flex-auto justify-center whitespace-nowrap flex items-center gap-1 text-sm font-bold h-11 px-2 rounded-lg transition-colors ${
               activeSection === tab.key
                 ? 'bg-court text-white'
                 : 'bg-surface text-ink-mute border border-line'
@@ -579,7 +613,41 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
 
       {activeSection === 'entry' && <QuickEntryPanel />}
 
-      {loading && activeSection !== 'entry' && (
+      {activeSection === 'backup' && (
+        <div className="space-y-4 px-2">
+          <div className="bg-surface p-4 rounded-xl border border-line space-y-3">
+            <h3 className="font-bold">공용 기록 전체 백업</h3>
+            <p className="text-sm text-ink-soft">선수, 모임, 경기를 모두 파일 하나로 저장합니다.</p>
+            <button onClick={handleBackup} disabled={committing} className="w-full h-12 bg-court text-white font-bold rounded-xl hover:bg-court-deep transition-colors disabled:opacity-50">
+              백업 파일 저장
+            </button>
+          </div>
+          <div className="bg-surface p-4 rounded-xl border border-line space-y-3">
+            <h3 className="font-bold">백업 파일로 되돌리기</h3>
+            <p className="text-sm text-ink-soft">잘못 지우거나 합친 기록을 백업한 때로 되돌립니다. 그 뒤에 새로 넣은 기록은 지워지지 않습니다.</p>
+            {pendingOps.length > 0 ? (
+              <p className="text-sm text-warn">아직 적용하지 않은 변경이 있습니다. 먼저 적용하거나 취소해 주세요.</p>
+            ) : (
+              <input
+                type="file"
+                accept=".json,application/json"
+                aria-label="백업 파일 고르기"
+                disabled={committing}
+                onChange={async e => {
+                  const input = e.currentTarget;
+                  const file = input.files?.[0];
+                  if (file) await handleRestore(file);
+                  input.value = '';
+                }}
+                className="block w-full min-h-[44px] text-sm file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-court-tint file:text-court file:font-bold"
+              />
+            )}
+            {committing && <p role="status" className="text-sm text-ink-soft">되돌리는 중입니다. 화면을 닫지 마세요.</p>}
+          </div>
+        </div>
+      )}
+
+      {loading && activeSection !== 'entry' && activeSection !== 'backup' && (
         <div className="flex justify-center py-8">
           <Loader2 className="animate-spin text-court" size={24} />
         </div>
@@ -825,7 +893,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                               <input
                                 type="number"
                                 value={editMatchScoreA}
-                                onChange={e => setEditMatchScoreA(parseInt(e.target.value) || 0)}
+                                min={0} onChange={e => setEditMatchScoreA(Math.max(0, parseInt(e.target.value) || 0))}
                                 aria-label="점수" className="w-14 h-11 shrink-0 bg-surface text-ink text-center rounded border border-line-strong text-base"
                               />
                             </div>
@@ -836,7 +904,7 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
                               <input
                                 type="number"
                                 value={editMatchScoreB}
-                                onChange={e => setEditMatchScoreB(parseInt(e.target.value) || 0)}
+                                min={0} onChange={e => setEditMatchScoreB(Math.max(0, parseInt(e.target.value) || 0))}
                                 aria-label="점수" className="w-14 h-11 shrink-0 bg-surface text-ink text-center rounded border border-line-strong text-base"
                               />
                             </div>
@@ -959,9 +1027,8 @@ export const AdminPage: React.FC<Props> = ({ setTab, onExitAdmin }) => {
             </div>
 
             <p className="text-sm text-ink-soft">
-              다음 {pendingOps.length}건의 변경사항을 데이터베이스에 적용합니다.
-              이 작업은 되돌릴 수 없습니다.
-              {pendingOps.some(losesData) && ' 적용하기 전에 지금 기록 전체를 백업 파일로 내려받습니다.'}
+              다음 {pendingOps.length}건을 공용 기록에 적용합니다.
+              {pendingOps.some(losesData) && ' 적용하기 전에 지금 기록 전체를 백업 파일로 내려받습니다. 잘못되면 백업 메뉴에서 되돌릴 수 있습니다.'}
             </p>
 
             <div className="space-y-1.5 max-h-60 overflow-y-auto">

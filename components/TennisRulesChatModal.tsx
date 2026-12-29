@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Loader, BookOpen, CheckCircle2, AlertCircle } from 'lucide-react';
 import DOMPurify from 'dompurify';
-import { getStoredApiKey } from '../services/geminiService';
+import { getStoredApiKey, getStoredModel, withModelFallback } from '../services/geminiService';
 import { useToast } from '../context/ToastContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useTennisChat } from '../hooks/useTennisChat';
@@ -123,9 +123,6 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
       // Call Edge Function
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const apiKey = getStoredApiKey();
-      // Use currentModel from hook (already initialized with getStoredModel())
-      const model = currentModel;
-
       if (!supabaseUrl) {
         throw new Error('Supabase URL not configured');
       }
@@ -134,30 +131,33 @@ export const TennisRulesChatModal: React.FC<TennisRulesChatModalProps> = ({
         throw new Error('API key not found');
       }
 
-      const response = await fetch(
-        `${supabaseUrl}/functions/v1/tennis-rag-query`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            question: text.trim(),
-            gemini_api_key: apiKey,
-            model: model,
-            match_count: 5,
-            match_threshold: 0.3,
-          }),
+      const data = await withModelFallback(async (model) => {
+        const response = await fetch(
+          `${supabaseUrl}/functions/v1/tennis-rag-query`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              question: text.trim(),
+              gemini_api_key: apiKey,
+              model: model,
+              match_count: 5,
+              match_threshold: 0.3,
+            }),
+          }
+        );
+
+        const body = await response.json();
+        if (!response.ok) {
+          const errorMsg = body.error || 'Unknown error';
+          console.error('[Tennis Rules] Request failed:', { errorMsg, status: response.status });
+          throw Object.assign(new Error(`${response.status} ${errorMsg}`), { status: response.status });
         }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        const errorMsg = data.error || 'Unknown error';
-        console.error('[Tennis Rules] Request failed:', { errorMsg, status: response.status });
-        throw new Error(errorMsg);
-      }
+        return body;
+      });
+      if (getStoredModel() !== currentModel) handleModelChange(getStoredModel()); // the chosen model is gone
 
       const assistantMessage: ChatMessage = {
         id: uuidv4(),

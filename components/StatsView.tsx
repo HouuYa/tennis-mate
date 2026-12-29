@@ -9,14 +9,11 @@ import { isSheetMatch } from '../services/GoogleSheetsDataService';
 import { parseBackup } from '../utils/guestRecords';
 import { downloadJson } from '../utils/download';
 import { BarChart3, Send, Share2, Link as LinkIcon, Download, Upload, PieChart, Sparkles, BookOpen, ChevronRight } from 'lucide-react';
-import { AnalyticsView } from './AnalyticsView';
 import { Leaderboard } from './Leaderboard';
-import { RecordsView } from './RecordsView';
 import { ResultShare } from './ResultShare';
 import { InstallApp } from './InstallApp';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
-import { StatsAnalysisModal } from './StatsAnalysisModal';
-import { TennisRulesChatModal } from './TennisRulesChatModal';
+import { AnalyticsView, RecordsView, StatsAnalysisModal, TennisRulesChatModal } from './laterScreens';
 
 export const StatsView: React.FC = () => {
   const { players, matches, exportData, importData, getShareableLink, mode, sessionLocation, sessionDate } = useApp();
@@ -293,19 +290,23 @@ export const StatsView: React.FC = () => {
           <p className="mt-1 text-sm text-ink-soft">
             {mode === 'LOCAL'
               ? '지난 모임까지 모든 기록을 파일로 남깁니다. 폰을 바꿀 때도 이 파일을 쓰세요.'
-              : '지금 모임의 선수와 경기를 파일로 남깁니다.'}
+              : mode === 'CLOUD'
+                ? '지금 모임의 선수와 경기를 파일로 남깁니다. 이 파일은 공용 기록으로 가져올 수 없습니다.'
+                : '지금 모임의 선수와 경기를 파일로 남깁니다.'}
           </p>
         </div>
         <button onClick={saveBackupFile} className="w-full h-12 flex items-center justify-center gap-2 bg-court text-white rounded-xl font-bold hover:bg-court-deep transition-colors">
           <Download size={16} /> 백업 파일 저장
         </button>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={mode === 'CLOUD' ? 'grid' : 'grid grid-cols-2 gap-2'}>
           <button onClick={copyBackup} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-xl text-sm font-bold text-ink-soft">
             <Share2 size={16} /> 백업 복사
           </button>
-          <button onClick={() => setShowImport(!showImport)} aria-expanded={showImport} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-xl text-sm font-bold text-ink-soft">
-            <Upload size={16} /> 가져오기
-          </button>
+          {mode !== 'CLOUD' && (
+            <button onClick={() => setShowImport(!showImport)} aria-expanded={showImport} className="flex items-center justify-center gap-1.5 whitespace-nowrap bg-sunken hover:bg-line h-12 rounded-xl text-sm font-bold text-ink-soft">
+              <Upload size={16} /> 가져오기
+            </button>
+          )}
         </div>
 
         {showImport && (

@@ -86,6 +86,16 @@ describe('runAdminOp', () => {
         expect(calls.every(c => c.method === 'GET')).toBe(true);
     });
 
+    it('restore puts parents back before the rows that point to them, and deletes nothing', async () => {
+        const matches = Array.from({ length: 501 }, (_, i) => ({ id: `m${i}` }));
+        await runAdminOp(db, { type: 'restore', backup: { players: [{ id: 'p' }], sessions: [{ id: 's' }], session_players: [{ session_id: 's', player_id: 'p' }], matches } });
+
+        expect(calls.map(c => `${c.method} ${c.url.split('?')[0]} ${c.body.length}`)).toEqual([
+            'POST players 1', 'POST sessions 1', 'POST session_players 1', 'POST matches 500', 'POST matches 1',
+        ]);
+        expect(calls[2].url).toContain('on_conflict=session_id,player_id');
+    });
+
     it('reports an error when no row was changed', async () => {
         rows = () => [];
         await expect(runAdminOp(db, { type: 'delete-session', sessionId: 's1' })).rejects.toThrow('대상을 찾을 수 없습니다');
@@ -96,6 +106,8 @@ describe('runAdminOp', () => {
             { type: 'rename', playerId: 'p', newName: '  ' },
             { type: 'edit-score', matchId: 'm', newScoreA: -1, newScoreB: 3 },
             { type: 'merge', keepId: 'a', removeId: 'a' },
+            { type: 'restore', backup: { players: [], matches: [] } },
+            { type: 'restore' },
             { type: 'drop-everything' },
         ] as unknown as AdminOp[];
         for (const op of bad) await expect(runAdminOp(db, op)).rejects.toThrow();

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import type { GenerateContentParameters } from "@google/genai";
 import { Player, Match } from "../types";
 import { AI_INSTRUCTION, API_ERROR_KEYWORDS } from "../constants";
 
@@ -11,101 +11,55 @@ export interface DynamicGeminiModel {
   name: string;
   description: string;
   recommended?: boolean;
-  deprecated?: boolean;
-  deprecationDate?: string; // ISO date string for near-EOL display
 }
 
-// Supplementary known deprecation dates (fallback if API doesn't provide them)
-const KNOWN_DEPRECATION_DATES: Record<string, string> = {
-  'gemini-2.0-flash': '2026-03-01',
-  'gemini-1.5-pro': '2026-03-01',
-  'gemini-1.5-flash': '2026-03-01',
-  'gemini-1.5-pro-002': '2026-03-01',
-  'gemini-1.5-flash-002': '2026-03-01',
-};
+// Google points these names at its newest model, so they do not go out of date with the app
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
 
-// Static fallback list (used when API key is not yet available or fetch fails)
+// Used until the real list arrives, or when it cannot be fetched
 export const FALLBACK_GEMINI_MODELS: DynamicGeminiModel[] = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: '빠르고 정확함', recommended: true },
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', description: '가장 가볍고 빠름' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: '느리지만 깊이 있는 답변' },
-  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: '지원 종료', deprecated: true, deprecationDate: '2026-03-01' },
+  { id: DEFAULT_GEMINI_MODEL, name: 'Flash-Lite 최신', description: '가장 빠름', recommended: true },
+  { id: 'gemini-flash-latest', name: 'Flash 최신', description: '더 자세한 답변' },
 ];
 
-// Backward-compatible alias
-export const GEMINI_MODELS = FALLBACK_GEMINI_MODELS;
+export type GeminiModelId = string;
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+// Shut down, but Google still lists them
+const RETIRED_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
-// Known IDs provide autocompletion; `string & {}` allows any dynamic ID from the API
-export type GeminiModelId = typeof FALLBACK_GEMINI_MODELS[number]['id'] | (string & {});
+// By ability, not by name: drawing, speech and robot models take short input or do not reason
+const canAnswerQuestions = (model: any, id: string) =>
+  id.startsWith('gemini-') && !id.includes('preview') && !RETIRED_MODELS.includes(id)
+  && model.supportedGenerationMethods?.includes('generateContent')
+  && model.thinking === true && model.inputTokenLimit >= 1_000_000;
 
-// Fetch available models dynamically from the Gemini REST API.
-// Filters out preview, gemma, and non-generateContent models.
+// The models this key can use now, asked from Google each time
 export const fetchAvailableModels = async (apiKey: string): Promise<DynamicGeminiModel[]> => {
+  // Without pageSize Google sends only the first 50, and the newest are at the end
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`
   );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
+  const listed: DynamicGeminiModel[] = ((await response.json()).models || [])
+    .map((model: any) => ({ model, id: String(model.name).replace('models/', '') }))
+    .filter(({ model, id }: { model: any; id: string }) => canAnswerQuestions(model, id))
+    .map(({ model, id }: { model: any; id: string }) => ({ id, name: (model.displayName || id).replace(/^Gemini /, ''), description: '' }));
 
-  const data = await response.json();
-  const now = new Date();
-  const ninetyDaysFromNow = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-  const models: DynamicGeminiModel[] = [];
-
-  for (const model of data.models || []) {
-    const id: string = model.name?.replace('models/', '') ?? '';
-    if (!id) continue;
-
-    // Only include models that support content generation
-    if (!model.supportedGenerationMethods?.includes('generateContent')) continue;
-
-    // Skip preview models (unstable / subject to change without notice)
-    if (id.includes('preview')) continue;
-
-    // Skip gemma models (open-weights, different use case)
-    if (id.includes('gemma')) continue;
-
-    // Only include the gemini family
-    if (!id.startsWith('gemini')) continue;
-
-    // Determine deprecation date: from API response field or known-dates map
-    const rawDeprecationDate: string | undefined =
-      model.deprecationDate ?? KNOWN_DEPRECATION_DATES[id];
-
-    const deprecated = !!rawDeprecationDate && new Date(rawDeprecationDate) <= now;
-
-    models.push({
-      id,
-      name: model.displayName || id,
-      description: model.description || '',
-      recommended: id === DEFAULT_GEMINI_MODEL,
-      deprecated,
-      deprecationDate: rawDeprecationDate,
-    });
-  }
-
-  // Sort: recommended first → active → near-EOL → deprecated last
-  return models.sort((a, b) => {
-    if (a.recommended && !b.recommended) return -1;
-    if (!a.recommended && b.recommended) return 1;
-    if (a.deprecated && !b.deprecated) return 1;
-    if (!a.deprecated && b.deprecated) return -1;
-    const aEOL = a.deprecationDate && new Date(a.deprecationDate) <= ninetyDaysFromNow;
-    const bEOL = b.deprecationDate && new Date(b.deprecationDate) <= ninetyDaysFromNow;
-    if (aEOL && !bEOL) return 1;
-    if (!aEOL && bEOL) return -1;
-    return a.id.localeCompare(b.id);
-  });
+  const always = listed.filter(m => m.id.endsWith('-latest')).map(m => ({
+    ...m,
+    name: m.name.replace(/ Latest$/, ' 최신'),
+    description: '늘 최신 버전',
+    recommended: m.id === DEFAULT_GEMINI_MODEL
+  }));
+  const fixed = listed.filter(m => !m.id.endsWith('-latest')).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+  return [...always.sort((a, b) => Number(b.recommended) - Number(a.recommended)), ...fixed];
 };
 
 // Get stored model from localStorage
 export const getStoredModel = (): GeminiModelId => {
   const stored = localStorage.getItem(GEMINI_MODEL_STORAGE);
-  if (stored && stored.trim().length > 0) {
+  if (stored && stored.trim().length > 0 && !RETIRED_MODELS.includes(stored)) {
     return stored;
   }
   return DEFAULT_GEMINI_MODEL;
@@ -114,6 +68,24 @@ export const getStoredModel = (): GeminiModelId => {
 // Save model to localStorage
 export const saveModel = (model: GeminiModelId): void => {
   localStorage.setItem(GEMINI_MODEL_STORAGE, model);
+};
+
+// Google drops models over time. When the chosen one is gone (404), answer with the default one and keep using it
+export const withModelFallback = async <T>(run: (model: GeminiModelId) => Promise<T>): Promise<T> => {
+  const model = getStoredModel();
+  try {
+    return await run(model);
+  } catch (error) {
+    if ((error as { status?: number })?.status !== 404 || model === DEFAULT_GEMINI_MODEL) throw error;
+    saveModel(DEFAULT_GEMINI_MODEL);
+    return run(DEFAULT_GEMINI_MODEL);
+  }
+};
+
+const generate = async (apiKey: string, request: Omit<GenerateContentParameters, 'model'>) => {
+  const { GoogleGenAI } = await import("@google/genai"); // large, so only when it is used
+  const ai = new GoogleGenAI({ apiKey });
+  return withModelFallback(model => ai.models.generateContent({ ...request, model }));
 };
 
 // Helper function to check if error message contains any of the keywords
@@ -143,10 +115,7 @@ export const testApiKey = async (apiKey: string): Promise<{ valid: boolean; erro
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
-    const model = getStoredModel();
-    const response = await ai.models.generateContent({
-      model,
+    const response = await generate(apiKey.trim(), {
       contents: 'Hello',
       config: { temperature: 0.1 }
     });
@@ -195,8 +164,6 @@ export const generateAIAnalysis = async (
     throw new Error("Gemini API 키가 없습니다. 키를 먼저 등록해 주세요.");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-
   // Prepare data summary for the model
   const finished = matches.filter(m => m.isFinished);
   const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? '알 수 없음';
@@ -217,9 +184,7 @@ export const generateAIAnalysis = async (
   };
 
   try {
-    const model = getStoredModel();
-    const response = await ai.models.generateContent({
-      model,
+    const response = await generate(apiKey, {
       contents: `Here is the tennis club data: ${JSON.stringify(dataSummary)}`,
       config: {
         systemInstruction: AI_INSTRUCTION,

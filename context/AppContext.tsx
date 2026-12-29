@@ -63,7 +63,9 @@ interface AppContextType {
   finishMatch: (matchId: string, scoreA: number, scoreB: number) => void;
   undoFinishMatch: (matchId: string) => void;
   updateMatchScore: (matchId: string, scoreA: number, scoreB: number) => void;
+  /** Only for matches that are not in the shared records yet; those are deleted on the admin page */
   deleteMatch: (matchId: string) => void;
+  isInSharedRecords: (matchId: string) => boolean;
   postAnnouncement: (text: string, author?: string) => void;
   resetData: () => void;
   exportData: () => string;
@@ -361,6 +363,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     const gone = players.find(p => !p.active && (p.id === fromDB?.id || sameName(p)));
     if (gone) {
       setPlayers(prev => [...prev.filter(p => p.id !== gone.id), { ...gone, active: true }]);
+      shareRoster(gone.id, true);
       addLog('SYSTEM', `${gone.name} 선수가 다시 합류했습니다.`);
       return;
     }
@@ -414,12 +417,18 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     return [];
   };
 
+  // Names in the shared records are changed on the admin page only
   const updatePlayerName = (id: string, name: string) => {
+    if (mode === 'CLOUD') return;
     setPlayers(prev => prev.map(p => p.id === id ? { ...p, name } : p));
-    if (mode === 'CLOUD') {
-      const p = players.find(p => p.id === id);
-      if (p) dataService.updatePlayer?.({ ...p, name });
-    }
+  };
+
+  // Tells the shared records who is here, so another phone opens the same lineup
+  const shareRoster = (id: string, active: boolean) => {
+    if (mode !== 'CLOUD') return;
+    (dataService as SupabaseDataService).setPlayerActive(id, active).catch(() => {
+      showToast('명단이 바뀐 것을 공용 기록에 알리지 못했습니다. 다른 폰에서는 이전 명단으로 보일 수 있습니다.', 'warning', 8000);
+    });
   };
 
   const reorderPlayers = (fromIndex: number, toIndex: number) => {
@@ -468,6 +477,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       addLog('SYSTEM', `${player.name} 선수는 진행 중이거나 대기 중인 경기가 있어 삭제할 수 없습니다.`);
       return false;
     }
+
+    shareRoster(id, false);
 
     // Finished matches still need this player's name, so they stay in the records as "left early"
     if (matches.some(m => [m.teamA.player1Id, m.teamA.player2Id, m.teamB.player1Id, m.teamB.player2Id].includes(id))) {
@@ -571,6 +582,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     setMatches([...kept, ...toMatches(scheduled)]);
     // Whoever has played stays in the records
     setPlayers(kept.some(plays) ? players.map(p => p.id === id ? { ...p, active: false } : p) : players.filter(p => p.id !== id));
+    shareRoster(id, false);
     addLog('SYSTEM', `${player.name} 선수를 빼고 남은 경기를 다시 짰습니다.`);
     return true;
   };
@@ -657,8 +669,9 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     const match = matches.find(m => m.id === matchId);
     if (!match || !match.isFinished) return;
 
-    // 1. Revert Match State
-    const revertedMatch = { ...match, isFinished: false, endTime: undefined };
+    // 1. Revert Match State. It takes its court back, unless a match with a score is going on there
+    const taken = activeMatches.some(m => m.courtNumber === match.courtNumber && m.scoreA + m.scoreB > 0);
+    const revertedMatch = { ...match, isFinished: false, endTime: undefined, courtNumber: taken ? 0 : match.courtNumber };
     const updatedMatches = matches.map(m => m.id === matchId ? revertedMatch : m);
 
     setMatches(updatedMatches);
@@ -667,14 +680,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     const updatedPlayers = recalculatePlayerStats(players, updatedMatches);
     setPlayers(updatedPlayers);
 
-    if (mode === 'CLOUD' && matchId in saved) {
-      setSaved(({ [matchId]: _, ...rest }) => rest);
-      dataService.saveMatch?.(revertedMatch).catch(e => {
-        // Not lost: finishing the match again marks it as unsaved
-        console.error('Failed to undo match on server:', e);
-      });
-    }
-
+    // The shared records keep the old result until this match is finished and saved again
+    if (taken) showToast('지금 하는 경기가 있어 되돌린 경기는 예정된 경기로 옮겼습니다. 점수는 그대로입니다.', 'info');
     addLog('SYSTEM', '경기 결과를 되돌렸습니다.');
     warnIfInSheet(matchId);
   };
@@ -699,34 +706,15 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
     }
   };
 
-  const deleteMatch = async (matchId: string) => {
-    const deletedMatch = matches.find(m => m.id === matchId);
+  const isInSharedRecords = (matchId: string) => mode === 'CLOUD' && matchId in saved;
 
-    try {
-      const updatedMatches = matches.filter(m => m.id !== matchId);
-      setMatches(updatedMatches);
-
-      // Recalculate stats cleanly
-      const updatedPlayers = recalculatePlayerStats(players, updatedMatches);
-      setPlayers(updatedPlayers);
-
-      if (mode === 'CLOUD') {
-        await dataService.deleteMatch?.(matchId);
-      }
-
-      addLog('SYSTEM', '경기 기록을 삭제했습니다.');
-      warnIfInSheet(matchId);
-    } catch (error) {
-      console.error('Failed to delete match:', error);
-      addLog('SYSTEM', '⚠️ 경기를 삭제하지 못했습니다. 다시 시도해 주세요.');
-      // Rollback
-      if (deletedMatch) {
-        setMatches(prev => [...prev, deletedMatch].sort((a, b) => a.timestamp - b.timestamp));
-        const restoredPlayers = recalculatePlayerStats(players, [...matches]);
-        setPlayers(restoredPlayers);
-      }
-      throw error;
-    }
+  const deleteMatch = (matchId: string) => {
+    if (isInSharedRecords(matchId)) return;
+    const updatedMatches = matches.filter(m => m.id !== matchId);
+    setMatches(updatedMatches);
+    setPlayers(recalculatePlayerStats(players, updatedMatches));
+    addLog('SYSTEM', '경기 기록을 삭제했습니다.');
+    warnIfInSheet(matchId);
   };
 
   const postAnnouncement = (text: string, author?: string) => {
@@ -767,6 +755,8 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
   });
 
   const importData = (backup: Backup) => {
+    // The players and matches of a backup belong to another place or meeting and would spoil the shared records
+    if (mode === 'CLOUD') return;
     if (mode === 'LOCAL') localStorage.setItem(GUEST_PAST_KEY, JSON.stringify(backup.past ?? { players: [], matches: [] }));
     applyState({ players: recalculatePlayerStats(backup.players, backup.matches), matches: backup.matches, feed: backup.feed || [] });
     setSessionLocation(backup.location || '');
@@ -829,6 +819,7 @@ export const AppProvider = ({ children }: PropsWithChildren<{}>) => {
       undoFinishMatch,
       updateMatchScore,
       deleteMatch,
+      isInSharedRecords,
       postAnnouncement,
       resetData,
       exportData,

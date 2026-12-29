@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { Play, ChevronRight, Loader2, MapPin, Home, Shield, BarChart3 } from 'lucide-react';
 import { LocationPicker } from './LocationPicker';
-import { RecordsView } from './RecordsView';
+import { RecordsView } from './laterScreens';
 import { SessionSummary, SessionRecord, SessionLocationRecord } from '../types';
 import { supabase } from '../services/supabaseClient';
 

@@ -14,8 +14,6 @@ export interface DataService {
 
     // Specific Actions (Optional, for finer control in Cloud mode)
     addPlayer?(player: Player): Promise<void>;
-    updatePlayer?(player: Player): Promise<void>;
     saveMatch?(match: Match): Promise<void>;
-    deleteMatch?(matchId: string): Promise<void>;
     addFeedMessage?(message: FeedMessage): Promise<void>;
 }
