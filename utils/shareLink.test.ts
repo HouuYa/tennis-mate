@@ -29,6 +29,7 @@ beforeEach(() => {
         setItem: (k: string, v: string) => { store.set(k, v); },
         removeItem: (k: string) => { store.delete(k); }
     });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0' }); // Node 20, used by Netlify, has none
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
