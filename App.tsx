@@ -15,7 +15,8 @@ import { ModeSelection } from './components/ModeSelection';
 import { CloudSessionManager } from './components/CloudSessionManager';
 import { GoogleSheetsSessionManager } from './components/GoogleSheetsSessionManager';
 import { GuestSessionManager } from './components/GuestSessionManager';
-import { AdminPage } from './components/AdminPage';
+import { AdminPage, prefetchScreens } from './components/laterScreens';
+import { ErrorScreen } from './components/ErrorScreen';
 
 const GUEST_SESSION_READY_KEY = 'tennis-mate-guest-session-ready';
 const CLOUD_SESSION_READY_KEY = 'tennis-mate-cloud-session-ready';
@@ -60,6 +61,11 @@ const MainLayout = () => {
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [mode, hasUnfinishedMatches, unsavedCount]);
+
+  useEffect(() => {
+    const timer = setTimeout(prefetchScreens, 2000);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!mode) {
     return <ModeSelection />;
@@ -111,7 +117,7 @@ const MainLayout = () => {
   };
 
   const handleSwitchMode = () => {
-    if (unsavedCount > 0 && !window.confirm(`아직 저장하지 않은 경기가 ${unsavedCount}건 있습니다. 이 폰에는 남아 있지만 아직 공유되지 않았습니다. 모드를 바꿀까요?`)) return;
+    if (unsavedCount > 0 && !window.confirm(`아직 저장하지 않은 경기가 ${unsavedCount}건 있습니다. 이 폰에는 남아 있지만 아직 공유되지 않았습니다. 저장 방식을 바꿀까요?`)) return;
 
     // Clear all session ready flags when switching modes
     localStorage.removeItem(GUEST_SESSION_READY_KEY);
@@ -190,12 +196,14 @@ const MainLayout = () => {
 
 const App = () => {
   return (
-    <ToastProvider>
-      <AppProvider>
-        <MainLayout />
-        <ToastContainer />
-      </AppProvider>
-    </ToastProvider>
+    <ErrorScreen>
+      <ToastProvider>
+        <AppProvider>
+          <MainLayout />
+          <ToastContainer />
+        </AppProvider>
+      </ToastProvider>
+    </ErrorScreen>
   );
 };
 

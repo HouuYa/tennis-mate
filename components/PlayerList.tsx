@@ -253,7 +253,7 @@ export const PlayerList: React.FC<Props> = ({ setTab, onNewMeeting }) => {
 
   return (
     <div className="space-y-5 pb-24">
-      <h2 className="text-2xl">{isEditMode ? '순서와 이름 고치기' : `오늘의 선수 ${players.length}명`}</h2>
+      <h2 className="text-2xl">{isEditMode ? (mode === 'CLOUD' ? '순서 바꾸기' : '순서와 이름 고치기') : `오늘의 선수 ${players.length}명`}</h2>
 
       {/* The last meeting is over: lead on to a new one instead of to deleting records */}
       {hasFinishedMatches && !hasUnfinishedMatches && !isEditMode && (
@@ -348,9 +348,13 @@ export const PlayerList: React.FC<Props> = ({ setTab, onNewMeeting }) => {
             }`}
         >
           {isEditMode ? <Check size={14} /> : <GripVertical size={14} />}
-          {isEditMode ? '완료' : '순서·이름 수정'}
+          {isEditMode ? '완료' : mode === 'CLOUD' ? '순서 수정' : '순서·이름 수정'}
         </button>
       </div>
+
+      {isEditMode && mode === 'CLOUD' && (
+        <p className="!mt-2 text-sm text-ink-soft">선수 이름은 화면 위 관리자에서 고칠 수 있습니다.</p>
+      )}
 
       {/* List */}
       <div className="!mt-3 bg-surface border border-line rounded-2xl divide-y divide-line overflow-hidden">
@@ -370,7 +374,7 @@ export const PlayerList: React.FC<Props> = ({ setTab, onNewMeeting }) => {
                 {index + 1}
               </span>
               <div className="flex-1 min-w-0">
-                {isEditMode ? (
+                {isEditMode && mode !== 'CLOUD' ? (
                   <input
                     type="text"
                     value={player.name}

@@ -1,108 +1,35 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT } from "jose";
 
-// CORS headers
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json",
-};
+const json = (status: number, body: object) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+// 관리자 로그인: 맞으면 4시간짜리 토큰을 준다. 토큰은 수정·삭제할 때마다 admin-ops가 확인한다
 export default async (request: Request) => {
-  // Handle CORS preflight
-  if (request.method === "OPTIONS") {
-    return new Response("", { status: 204, headers });
+  if (request.method !== "POST") return json(405, { error: "Method not allowed" });
+
+  const envId = process.env.ADMIN_ID;
+  const envPassword = process.env.ADMIN_PASSWORD;
+  const jwtSecret = process.env.ADMIN_JWT_SECRET;
+  if (!envId || !envPassword || !jwtSecret) {
+    console.error("Admin env vars not configured (ADMIN_ID, ADMIN_PASSWORD, ADMIN_JWT_SECRET)");
+    return json(500, { error: "서버 설정이 끝나지 않았습니다. 관리자 값을 확인해 주세요." });
   }
 
-  if (request.method !== "POST") {
-    return new Response(
-      JSON.stringify({ error: "Method not allowed" }),
-      { status: 405, headers }
-    );
+  const { adminId, adminPassword } = await request.json().catch(() => ({}));
+  if (adminId !== envId || adminPassword !== envPassword) {
+    return json(401, { error: "ID 또는 비밀번호가 맞지 않습니다." });
   }
 
-  const url = new URL(request.url);
-  const path = url.pathname.replace(/^\/\.netlify\/functions\/admin-auth/, "");
-
-  if (path === "/verify") {
-    return handleVerify(request);
-  }
-
-  // Default: login
-  return handleLogin(request);
+  const token = await new SignJWT({ role: "admin" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("4h")
+    .sign(new TextEncoder().encode(jwtSecret));
+  return json(200, { token });
 };
-
-async function handleLogin(request: Request) {
-  try {
-    const { adminId, adminPassword } = await request.json();
-
-    const envId = process.env.ADMIN_ID;
-    const envPassword = process.env.ADMIN_PASSWORD;
-    const jwtSecret = process.env.ADMIN_JWT_SECRET;
-
-    if (!envId || !envPassword || !jwtSecret) {
-      console.error("Admin env vars not configured (ADMIN_ID, ADMIN_PASSWORD, ADMIN_JWT_SECRET)");
-      return new Response(
-        JSON.stringify({ error: "Server configuration error" }),
-        { status: 500, headers }
-      );
-    }
-
-    if (adminId !== envId || adminPassword !== envPassword) {
-      return new Response(
-        JSON.stringify({ error: "Invalid credentials" }),
-        { status: 401, headers }
-      );
-    }
-
-    // Generate JWT (4-hour expiry)
-    const secret = new TextEncoder().encode(jwtSecret);
-    const token = await new SignJWT({ role: "admin" })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuedAt()
-      .setExpirationTime("4h")
-      .sign(secret);
-
-    return new Response(
-      JSON.stringify({ token, expiresIn: 4 * 60 * 60 }),
-      { status: 200, headers }
-    );
-  } catch (error) {
-    console.error("Login error:", error);
-    return new Response(
-      JSON.stringify({ error: "Invalid request" }),
-      { status: 400, headers }
-    );
-  }
-}
-
-async function handleVerify(request: Request) {
-  try {
-    const { token } = await request.json();
-    const jwtSecret = process.env.ADMIN_JWT_SECRET;
-
-    if (!jwtSecret || !token) {
-      return new Response(
-        JSON.stringify({ valid: false }),
-        { status: 401, headers }
-      );
-    }
-
-    const secret = new TextEncoder().encode(jwtSecret);
-    await jwtVerify(token, secret);
-
-    return new Response(
-      JSON.stringify({ valid: true }),
-      { status: 200, headers }
-    );
-  } catch {
-    return new Response(
-      JSON.stringify({ valid: false }),
-      { status: 401, headers }
-    );
-  }
-}
 
 export const config = {
-  path: ["/api/admin-auth", "/api/admin-auth/*"],
+  path: "/api/admin-auth",
+  // 비밀번호를 계속 넣어 보지 못하게 막는다: 한 곳에서 3분에 10번까지 (Netlify가 429로 답한다)
+  rateLimit: { windowLimit: 10, windowSize: 180, aggregateBy: ["ip", "domain"] },
 };

@@ -1,4 +1,5 @@
 import { Match, Player } from '../types';
+import { getMatchesOnCourt } from './courts';
 
 export type ShareContent = 'ALL' | 'RANKING' | 'MATCHES';
 
@@ -39,10 +40,13 @@ export const buildResultText = ({ when, place, ranked, players, matches, content
 
 /** 진행 중인 경기와 다음 경기 안내 */
 export const buildStatusText = (players: Player[], matches: Match[]): string => {
-    const [active, ...queued] = matches.filter(m => !m.isFinished);
+    // 코트 번호가 있으면 진행 중이다. 두 코트를 쓰면 두 경기가 함께 진행된다
+    const active = getMatchesOnCourt(matches);
+    const queued = matches.filter(m => !m.isFinished && !active.includes(m));
     const lines = ['🎾 테니스 경기 현황'];
-    if (!active) return [...lines, '', '진행 중인 경기가 없습니다.'].join('\n');
-    lines.push('', '▶ 진행 중', `${pair(players, active.teamA)} ${active.scoreA}:${active.scoreB} ${pair(players, active.teamB)}`);
+    if (!active.length) return [...lines, '', '진행 중인 경기가 없습니다.'].join('\n');
+    lines.push('', '▶ 진행 중');
+    active.forEach(m => lines.push(`${active.length > 1 ? `${m.courtNumber}번 코트: ` : ''}${pair(players, m.teamA)} ${m.scoreA}:${m.scoreB} ${pair(players, m.teamB)}`));
     if (queued.length) {
         lines.push('', '다음 경기');
         queued.slice(0, 3).forEach((m, i) => lines.push(`${i + 1}. ${pair(players, m.teamA)} : ${pair(players, m.teamB)}`));

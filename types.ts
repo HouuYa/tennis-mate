@@ -26,7 +26,7 @@ export interface Match {
   scoreA: number;
   scoreB: number;
   isFinished: boolean;
-  courtNumber: number;
+  courtNumber: number; // 0: waiting for a court
   endTime?: number;
   location?: string;
 }
@@ -46,6 +46,7 @@ export interface AppState {
   // 이 폰에 저장 방식: 지금 모임의 장소와 날짜
   location?: string;
   date?: string;
+  courts?: number; // 함께 쓰는 코트 수 (없으면 1)
 }
 
 export enum Tab {

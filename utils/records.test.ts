@@ -58,8 +58,19 @@ describe('share text', () => {
     });
 
     it('describes the match in progress and the next ones', () => {
-        const live = [match('1', 1, 'abcd', 3, 2, { isFinished: false }), match('2', 2, 'aebc', 0, 0, { isFinished: false })];
+        const live = [match('1', 1, 'abcd', 3, 2, { isFinished: false }), match('2', 2, 'aebc', 0, 0, { isFinished: false, courtNumber: 0 })];
         expect(buildStatusText(players, live)).toBe('🎾 테니스 경기 현황\n\n▶ 진행 중\nA·B 3:2 C·D\n\n다음 경기\n1. A·E : B·C');
         expect(buildStatusText(players, [])).toContain('진행 중인 경기가 없습니다');
+    });
+
+    it('lists both courts, without repeating them under the next matches', () => {
+        const live = [
+            match('1', 1, 'abcd', 3, 2, { isFinished: false, courtNumber: 1 }),
+            match('2', 2, 'zzzz', 1, 0, { isFinished: false, courtNumber: 2 }),
+            match('3', 3, 'acbd', 0, 0, { isFinished: false, courtNumber: 0 }),
+        ];
+        const text = buildStatusText(players, live);
+        expect(text).toContain('1번 코트: A·B 3:2 C·D\n2번 코트: ');
+        expect(text.split('다음 경기')[1]).toBe('\n1. A·C : B·D');
     });
 });

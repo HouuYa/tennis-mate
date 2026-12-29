@@ -92,6 +92,7 @@ npm run build    # does not type-check
 - Users have real records under the current localStorage keys. If a key or format changes, keep reading the old one.
 - The Apps Script exists in three places: `components/GoogleSheetsGuide.tsx` and both `GOOGLE_SHEETS_SETUP_GUIDE_*.md`. Scripts that users already deployed do not update, so the app must keep working with the old one (100 rows, 9 columns).
 - Stats are derived from matches. Do not store them.
+- In `CLOUD`, saved matches are deleted and players are renamed only on the admin page. Do not add those writes to the public screens.
 
 ## Production data and secrets
 
@@ -101,12 +102,13 @@ npm run build    # does not type-check
 - `SUPABASE_SECRET_KEY` bypasses RLS. Use it only in `netlify/functions/admin-ops.ts`, after the JWT check.
 - Do not restore public delete policies to fix an admin error. `supabase_schema.sql` still contains them, so on a new database apply `supabase/migrations/` after it.
 - `tennis_rules` and the `tennis-rag-query` function are shared with the Tennis_Rules_RAG repository. Check both apps when changing them.
+- Do not write Gemini model names into the code. The list comes from Google; the default is a `-latest` name.
 - Get the user's yes before merging to `main` (it deploys to production), changing the database, or deleting data.
 
 ## UI
 
 - Use the colour and font names in `tailwind.config.js`, not raw values. Text contrast at least 4.5:1, touch targets at least 44px.
-- Use `components/Dialog.tsx` for anything that opens over the page.
+- Use `components/Dialog.tsx` for anything that opens over the page. Load big screens through `components/laterScreens.tsx`.
 - Check at 360px wide first, then on desktop.
 - UI text is Korean: short, polite (`-습니다`, `-세요`), no developer words such as session, sync or mode.
 

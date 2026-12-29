@@ -6,7 +6,7 @@
 1. [Supabase](https://supabase.com)에서 새 프로젝트 생성
 2. SQL Editor에서 [`supabase_schema.sql`](./supabase_schema.sql) 실행
 3. 이어서 [`supabase/migrations/`](./supabase/migrations)의 파일을 날짜순으로 실행 (공개 삭제 권한을 거두는 내용이 들어 있어 건너뛰면 안 됩니다)
-4. Project Settings → API Keys에서 URL, anon 키, Secret 키(`sb_secret_...`) 복사
+4. Project Settings → API Keys에서 URL, Publishable 키(`sb_publishable_...`), Secret 키(`sb_secret_...`) 복사
 
 ### 2. Google Gemini API (선택사항)
 AI 코치는 사용자가 [Google AI Studio](https://aistudio.google.com/app/apikey)에서 받은 키를 앱에 직접 넣어 씁니다. 배포할 때 준비할 것은 없습니다.
@@ -25,7 +25,7 @@ AI 코치는 사용자가 [Google AI Studio](https://aistudio.google.com/app/api
 Netlify가 `netlify.toml`을 자동 감지합니다:
 ```toml
 [build]
-  command = "npm install && npm run build"
+  command = "npm install && npm test && npm run build"
   publish = "dist"
 
 [functions]
@@ -40,7 +40,7 @@ Netlify가 `netlify.toml`을 자동 감지합니다:
 | Variable | Value | Scopes |
 |----------|-------|--------|
 | `VITE_SUPABASE_URL` | Supabase 프로젝트 URL (예: `https://xxx.supabase.co`) | All |
-| `VITE_SUPABASE_ANON_KEY` | Supabase public anon key (예: `eyJhbGci...`) | All |
+| `VITE_SUPABASE_ANON_KEY` | Supabase Publishable 키 (예: `sb_publishable_...`). 예전 anon 키 자리 | All |
 
 #### 필수 - Admin 인증
 | Variable | Value | Scopes |
@@ -71,9 +71,27 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 ---
 
+## DB를 바꾸는 순서
+
+이미 쓰고 있는 DB에 [`supabase/migrations/`](./supabase/migrations)의 새 파일을 적용할 때는 앱 배포와 순서를 맞춥니다.
+
+```mermaid
+flowchart LR
+    A["20261229<br/>active 칸 추가"] --> B["새 버전 배포"] --> C["관리자 화면에서<br/>수정 확인"] --> D["20261230<br/>공개 권한 축소"]
+```
+
+- `20261229` 없이 배포하면 함께 보기 방식에서 선수를 추가하지 못합니다.
+- `20261230`을 먼저 적용하면 이전 버전에서 경기 삭제와 이름 변경이 멈춥니다. 휴대폰에 이전 화면이 열려 있던 사람은 새로고침해야 합니다.
+
+### 예전 Supabase 키 끄기
+
+Supabase는 2027년 초에 `anon`과 `service_role` 키를 없앨 예정입니다. 웹사이트, GitHub Actions, Edge Function, 규정 업로드 스크립트가 모두 새 키로 동작하는지 확인한 뒤 마지막에 예전 키를 끕니다. 문제가 생기면 다시 켤 수 있습니다. 자세한 내용은 [Supabase 안내](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)에 있습니다.
+
+---
+
 ## 🔧 트러블슈팅
 
-### ❌ Admin 로그인 시 "Server configuration error"
+### ❌ 관리자 로그인 시 "서버 설정이 끝나지 않았습니다"
 
 **원인**: `ADMIN_ID`, `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET` 환경변수 누락. 로그인은 되는데 적용할 때 나오면 `SUPABASE_SECRET_KEY` 누락
 
@@ -102,7 +120,7 @@ Deploys → Trigger deploy → Clear cache and deploy site
 
 **확인**:
 1. Supabase Dashboard → Settings → API
-2. URL과 `anon` public key가 올바른지 확인 (Service Role Key가 아님!)
+2. URL과 Publishable 키가 올바른지 확인 (Secret 키가 아님!)
 3. Netlify 환경변수에 올바르게 입력되었는지 확인
 
 ### ❌ 관리자 화면에서 수정이나 삭제가 안 됨
@@ -163,7 +181,7 @@ netlify dev
 | Variable | 위치 | 필수 | 설명 |
 |----------|------|------|------|
 | `VITE_SUPABASE_URL` | 클라이언트 | ✅ | Supabase 프로젝트 URL |
-| `VITE_SUPABASE_ANON_KEY` | 클라이언트 | ✅ | Supabase public anon key |
+| `VITE_SUPABASE_ANON_KEY` | 클라이언트 | ✅ | Supabase Publishable 키 |
 | `ADMIN_ID` | 서버 | ✅ | Admin 로그인 ID |
 | `ADMIN_PASSWORD` | 서버 | ✅ | Admin 비밀번호 |
 | `ADMIN_JWT_SECRET` | 서버 | ✅ | JWT 서명 키 (32자+) |
@@ -190,8 +208,8 @@ netlify dev
 - ❌ 예측 가능한 문자열 금지
 
 ### Supabase RLS
-- ⚠️ 조회, 추가, 경기 수정과 삭제는 공개되어 있습니다. 회원 가입 없이 쓰는 소규모 모임을 전제로 한 설정입니다
-- ✅ 선수와 모임 삭제, 모임 정보 수정은 관리자만 할 수 있습니다
+- ⚠️ 조회, 추가, 경기 점수 수정은 공개되어 있습니다. 회원 가입 없이 쓰는 소규모 모임을 전제로 한 설정입니다
+- ✅ 선수, 모임, 경기 삭제와 선수 이름, 모임 정보 수정은 관리자만 할 수 있습니다
 - 🔒 프로덕션 강화: Supabase Auth 도입 + RLS 정책 변경
 
 ---

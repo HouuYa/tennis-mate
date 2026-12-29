@@ -5,7 +5,7 @@ import type { MeetingStart } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { dayLabel } from '../utils/records';
 import { LocationPicker } from './LocationPicker';
-import { RecordsView } from './RecordsView';
+import { RecordsView } from './laterScreens';
 
 const localNow = () => {
   const now = new Date();

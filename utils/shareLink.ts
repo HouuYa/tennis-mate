@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { AppState, Match, Player } from '../types';
 import { APP_STORAGE_KEY } from '../constants';
+import { getMatchesOnCourt } from './courts';
 import { archiveMeeting, GUEST_PAST_KEY, readPast } from './guestRecords';
 import { recalculatePlayerStats } from './statsUtils';
 
@@ -22,7 +23,7 @@ const fromBase64Url = (encoded: string) => {
     return new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
 };
 
-export const buildShareLink = (players: Player[], matches: Match[], baseUrl: string, location = '', date = ''): string => {
+export const buildShareLink = (players: Player[], matches: Match[], baseUrl: string, location = '', date = '', courts = 1): string => {
     // 명단에서 지운 선수도 경기 기록에는 남아 있을 수 있어 이름만 채워 함께 보냅니다.
     const ids = players.map(p => p.id);
     const p: SharedPlayer[] = players.map(x => [x.name, x.active ? 1 : 0]);
@@ -38,8 +39,11 @@ export const buildShareLink = (players: Player[], matches: Match[], baseUrl: str
         indexOf(x.teamA.player1Id), indexOf(x.teamA.player2Id), indexOf(x.teamB.player1Id), indexOf(x.teamB.player2Id),
         x.scoreA, x.scoreB, x.isFinished ? 1 : 0
     ]);
+    // 코트마다 지금 하는 경기의 순번 (빈 코트는 -1)
+    const onCourt = getMatchesOnCourt(matches);
+    const c = Array.from({ length: courts }, (_, i) => matches.findIndex(x => x === onCourt.find(o => o.courtNumber === i + 1)));
     // '#' 뒤는 서버로 전송되지 않아 선수 이름이 접속 로그에 남지 않습니다.
-    return `${baseUrl}#data=${toBase64Url(JSON.stringify({ v: 2, p, m, l: location, d: date }))}`;
+    return `${baseUrl}#data=${toBase64Url(JSON.stringify({ v: 2, p, m, l: location, d: date, c }))}`;
 };
 
 export const parseShareData = (encoded: string): AppState => {
@@ -60,7 +64,9 @@ export const parseShareData = (encoded: string): AppState => {
             stats: { matchesPlayed: 0, wins: 0, losses: 0, draws: 0, gamesWon: 0, gamesLost: 0, restCount: 0 }
         };
     });
-    const matches: Match[] = m.map(row => {
+    // 코트 정보가 없는 예전 링크는 한 코트에서 맨 앞 경기를 하는 것으로 본다
+    const c: number[] = Array.isArray(raw.c) && raw.c.length === 2 ? raw.c : [Array.isArray(raw.c) ? raw.c[0] : -1];
+    const matches: Match[] = m.map((row, i) => {
         const [timestamp, endTime, a1, a2, b1, b2, scoreA, scoreB, finished] = row;
         if (row.length !== 9 || !row.every(Number.isFinite) || ![a1, a2, b1, b2].every(i => players[i])) {
             throw new Error('Invalid match');
@@ -69,11 +75,11 @@ export const parseShareData = (encoded: string): AppState => {
             id: uuidv4(), timestamp, endTime: endTime || undefined,
             teamA: { player1Id: players[a1].id, player2Id: players[a2].id },
             teamB: { player1Id: players[b1].id, player2Id: players[b2].id },
-            scoreA, scoreB, isFinished: Boolean(finished), courtNumber: 1
+            scoreA, scoreB, isFinished: Boolean(finished), courtNumber: finished ? 1 : c.indexOf(i) + 1
         };
     });
     const text = (value: unknown) => typeof value === 'string' ? value : '';
-    return { players: recalculatePlayerStats(players, matches), matches, feed: [], location: text(raw.l), date: text(raw.d) };
+    return { players: recalculatePlayerStats(players, matches), matches, feed: [], location: text(raw.l), date: text(raw.d), courts: c.length };
 };
 
 /** 링크에는 이름만 있다. 이 폰에 같은 이름이 있으면 그 선수로 이어야 순위에서 둘로 나뉘지 않는다. */

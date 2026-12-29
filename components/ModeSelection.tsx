@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { ChevronRight, Database, Github, Sheet, Smartphone } from 'lucide-react';
 import { Wordmark } from './Wordmark';
+import { InstallApp } from './InstallApp';
 
 const GITHUB_URL = 'https://github.com/HouuYa/tennis-mate';
 
@@ -39,6 +40,10 @@ export const ModeSelection = () => {
                         <ChevronRight size={18} className="shrink-0 text-ink-mute" />
                     </button>
                 ))}
+            </div>
+
+            <div className="mt-4 flex flex-col">
+                <InstallApp />
             </div>
 
             <a

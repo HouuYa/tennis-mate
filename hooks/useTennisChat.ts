@@ -74,12 +74,12 @@ export function useTennisChat(): UseTennisChatReturn {
   const handleModelChange = (newModel: GeminiModelId) => {
     setCurrentModel(newModel);
     saveModel(newModel);
-    showToast(`Switched to ${newModel}`, 'success');
+    showToast('AI 모델을 바꿨습니다', 'success');
     setLastError(null); // Clear error when model changes
   };
 
   const handleApiKeyUpdated = () => {
-    showToast('API key updated successfully', 'success');
+    showToast('API 키를 바꿨습니다', 'success');
     setLastError(null); // Clear error when API key is updated
     // Re-fetch model list with the new key
     const key = getStoredApiKey();

@@ -19,7 +19,7 @@ Tennis Mate는 **소규모 신뢰 그룹(친구, 테니스 클럽)** 사용을 �
 - ✅ 비밀번호가 클라이언트 JS 번들에 포함되지 않음
 - ✅ JWT 만료 시간 제한 (4시간)
 - ✅ 서버사이드 검증으로 클라이언트 조작 불가
-- ⚠️ Rate limiting 없음 (Netlify Function의 제한에 의존)
+- ✅ 로그인 시도 제한 (같은 IP에서 3분에 10번)
 - ⚠️ 2FA 미지원
 
 **권장 비밀번호 정책:**
@@ -31,29 +31,30 @@ Tennis Mate는 **소규모 신뢰 그룹(친구, 테니스 클럽)** 사용을 �
 
 ## 🗄️ Supabase RLS (Row Level Security)
 
-### 현재 정책: 관리자 작업 일부만 제한 (2026-12-25부터)
+### 현재 정책: 관리자 작업 일부만 제한 (2026-12-29 기준)
 
 | 테이블 | 조회 | 추가 | 수정 | 삭제 |
 |---|---|---|---|---|
-| `players` | 공개 | 공개 | 공개 | 관리자 |
+| `players` | 공개 | 공개 | 관리자 | 관리자 |
 | `sessions` | 공개 | 공개 | 관리자 | 관리자 |
 | `session_players` | 공개 | 공개 | 공개 | 관리자 |
-| `matches` | 공개 | 공개 | 공개 | 공개 |
+| `matches` | 공개 | 공개 | 공개 | 관리자 |
 | `tennis_rules` | 공개 | 관리자 | 관리자 | 관리자 |
 
-- "공개"는 웹사이트에 들어 있는 anon key를 가진 **누구나** 할 수 있다는 뜻입니다.
+- "공개"는 웹사이트에 들어 있는 공개 키를 가진 **누구나** 할 수 있다는 뜻입니다.
 - 관리자 작업은 Netlify Function `admin-ops`가 로그인 토큰을 확인한 뒤 서버에만 있는 `SUPABASE_SECRET_KEY`로 처리합니다.
-- 경기 삭제와 선수 이름 수정은 "모임 기록 함께 보기" 화면에서 쓰기 때문에 아직 막지 못했습니다.
+- 위 표는 `20261230_restrict_public_match_delete_and_player_update.sql`까지 적용한 상태입니다. 적용하기 전에는 경기 삭제와 선수 이름 수정도 공개입니다.
+- 점수 수정은 로그인 없이 쓰는 기능이라 공개로 둡니다.
 - [`supabase_schema.sql`](./supabase_schema.sql)만 실행하면 삭제 권한이 모두 공개됩니다. 뒤이어 [`supabase/migrations/`](./supabase/migrations)를 적용해야 위 표와 같아집니다.
 
 ### 위험 평가
 
 | 위험 | 수준 | 설명 |
 |------|------|------|
-| **데이터 삭제** | 🟡 중간 | anon key로 경기를 직접 삭제할 수 있음. 선수와 모임은 관리자만 삭제 가능 |
-| **데이터 조작** | 🟡 중간 | 마찬가지로 경기 점수, 플레이어 정보 임의 변경 가능 |
+| **데이터 삭제** | 🟢 낮음 | 선수, 모임, 경기 모두 관리자만 삭제 가능. 지우기 전에 백업 파일을 저장 |
+| **데이터 조작** | 🟡 중간 | 공개 키로 경기 점수를 바꾸거나 가짜 기록을 넣을 수 있음. 선수 이름은 관리자만 변경 가능 |
 | **데이터 유출** | 🟢 낮음 | 민감한 개인정보 없음 (이름, 점수만 저장) |
-| **무단 접근** | 🔴 높음 | Anon key는 공개되므로 기술적으로는 누구나 접근 가능 |
+| **무단 접근** | 🔴 높음 | 공개 키는 웹사이트에 들어 있으므로 기술적으로는 누구나 접근 가능 |
 
 **왜 이렇게 설계했는가?**
 1. **Guest Mode 호환**: 사용자 계정 없이 즉시 사용 가능
@@ -126,20 +127,14 @@ CREATE POLICY "Admins can delete" ON public.players
 
 ## 🔍 알려진 취약점
 
-### 1. Anon Key 노출 (의도적)
+### 1. 공개 키 노출 (의도적)
 - **위치**: 클라이언트 JS 번들 (`VITE_SUPABASE_ANON_KEY`)
 - **영향**: 직접 Supabase API 호출 가능
 - **완화**: RLS 정책에 의존 (공개 범위는 위 표 참고)
 
-### 2. Admin Function Rate Limiting 없음
-- **위치**: `netlify/functions/admin-auth.ts`
-- **영향**: 브루트포스 공격 가능 (Netlify Function 제한에만 의존)
-- **완화**: 강력한 비밀번호 사용, Netlify의 기본 rate limit
-
-### 3. CORS 전체 허용
-- **위치**: `netlify/functions/admin-auth.ts` (`Access-Control-Allow-Origin: *`)
-- **영향**: 모든 도메인에서 Admin API 호출 가능
-- **완화**: 수정과 삭제를 맡는 `admin-ops`는 다른 도메인을 허용하지 않고 로그인 토큰을 확인합니다. 로그인 함수의 도메인 제한은 아직 하지 않았습니다.
+### 2. 보안 헤더 없음
+- **영향**: 다른 사이트가 이 앱을 화면 안에 끼워 넣을 수 있음
+- **계획**: `netlify.toml`에 보안 헤더 추가 ([TODO.md](./TODO.md))
 
 ---
 
@@ -160,8 +155,6 @@ CREATE POLICY "Admins can delete" ON public.players
 ### 프로덕션 전환 시
 - [ ] Supabase Auth 도입
 - [ ] RLS 정책 강화 (INSERT/UPDATE/DELETE 제한)
-- [ ] Admin Function에 rate limiting 추가
-- [ ] CORS 정책 특정 도메인으로 제한
 
 ---
 
@@ -184,4 +177,4 @@ CREATE POLICY "Admins can delete" ON public.players
 
 ---
 
-**마지막 업데이트**: 2026-12-25
+**마지막 업데이트**: 2026-12-29

@@ -1,27 +1,33 @@
 import { Player, Match } from '../types';
+import { PLAYERS_FOR_TWO_COURTS } from './courts';
 
 type Pairing = { teamA: string[]; teamB: string[] };
 type ScheduledMatch = Pairing & { restingPlayerName?: string };
 
 /**
  * Generates a single next match based on history.
+ * busyIds: players on the other court, who cannot be picked now.
  */
 export const generateNextMatch = (
   allPlayers: Player[],
-  matchHistory: Match[]
+  matchHistory: Match[],
+  busyIds: string[] = []
 ): ScheduledMatch | null => {
-  if (allPlayers.length < 4) return null;
-  return selectNextMatch(allPlayers, matchHistory.map(toPairing));
+  if (allPlayers.filter(p => !busyIds.includes(p.id)).length < 4) return null;
+  return selectNextMatch(allPlayers, matchHistory.map(toPairing), busyIds);
 };
 
 /**
  * Generates a full schedule for a session.
  * A fresh session with 4-8 players uses a preset rotation; anything else is picked match by match.
+ * With 2 courts, every two matches in a row share nobody, so they can be played side by side.
+ * (The preset for 8 players is already built that way.)
  */
 export const generateSessionSchedule = (
   allPlayers: Player[],
   existingMatches: Match[],
-  count: number
+  count: number,
+  courts = 1
 ): ScheduledMatch[] => {
 
   const activePlayers = allPlayers;
@@ -105,7 +111,8 @@ export const generateSessionSchedule = (
       const [teamA, teamB] = preset[i % preset.length].map(team => team.map(idx => activePlayers[idx].id));
       schedule.push({ teamA, teamB, restingPlayerName: getRestingNames(activePlayers, [...teamA, ...teamB]) });
     } else {
-      const next = selectNextMatch(activePlayers, history);
+      const besides = courts === 2 && i % 2 === 1 && totalActive >= PLAYERS_FOR_TWO_COURTS ? schedule[i - 1] : null;
+      const next = selectNextMatch(activePlayers, history, besides ? [...besides.teamA, ...besides.teamB] : []);
       schedule.push(next);
       history.push(next);
     }
@@ -123,7 +130,7 @@ const getRestingNames = (players: Player[], playingIds: string[]): string | unde
   players.filter(p => !playingIds.includes(p.id)).map(p => p.name).join(', ') || undefined;
 
 // Picks the 4 players with the fewest games (ties: least met so far with 9+ players, then longest rest, then list order) and pairs them up
-const selectNextMatch = (players: Player[], history: Pairing[]): ScheduledMatch => {
+const selectNextMatch = (players: Player[], history: Pairing[], busyIds: string[] = []): ScheduledMatch => {
   const games = new Map<string, number>();
   const lastPlayed = new Map<string, number>();
 
@@ -161,7 +168,7 @@ const selectNextMatch = (players: Player[], history: Pairing[]): ScheduledMatch 
 
   while (playingIds.length < 4) {
     const [next] = players
-      .filter(p => !playingIds.includes(p.id))
+      .filter(p => !playingIds.includes(p.id) && !busyIds.includes(p.id))
       .map(p => ({ id: p.id, met: mixGroups ? metCount(p.id) : 0 }))
       .sort((a, b) => gamesOf(a.id) - gamesOf(b.id) || a.met - b.met || lastPlayedOf(a.id) - lastPlayedOf(b.id));
     playingIds.push(next.id);

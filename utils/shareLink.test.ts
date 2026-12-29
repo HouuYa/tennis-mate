@@ -29,6 +29,7 @@ beforeEach(() => {
         setItem: (k: string, v: string) => { store.set(k, v); },
         removeItem: (k: string) => { store.delete(k); }
     });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0' }); // Node 20, used by Netlify, has none
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -52,6 +53,20 @@ describe('share link', () => {
         const eight = Array.from({ length: 8 }, (_, i) => ({ ...players[0], id: `id${i}`, name: '김민준이' }));
         const many = Array.from({ length: 30 }, () => match({ timestamp: 1766480000000, endTime: 1766481000000 }));
         expect(buildShareLink(eight, many, 'https://x.test/').length).toBeLessThan(2500);
+    });
+
+    it('keeps which match is on which court; links from before two courts mean one court', () => {
+        const waiting = { scoreA: 0, scoreB: 0, isFinished: false, endTime: undefined };
+        const all = [match(), match({ ...waiting, courtNumber: 0 }), match({ ...waiting, courtNumber: 2 }), match({ ...waiting, courtNumber: 1 })];
+        const link = buildShareLink(players, all, '', '', '', 2);
+        const state = parseShareData(dataOf(link));
+        expect(state.courts).toBe(2);
+        expect(state.matches.map(m => m.courtNumber)).toEqual([1, 0, 2, 1]);
+
+        const { c, ...old } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(dataOf(link).replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0))));
+        expect(c).toEqual([3, 2]);
+        const before = parseShareData(btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(old)))));
+        expect([before.courts, ...before.matches.slice(1).map(m => m.courtNumber)]).toEqual([1, 0, 0, 0]);
     });
 
     it('opens a new link as guest records', () => {

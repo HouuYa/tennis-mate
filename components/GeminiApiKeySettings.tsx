@@ -17,18 +17,8 @@ interface GeminiApiKeySettingsProps {
   forceKeyStep?: boolean; // Full modal: always start at key-entry step (e.g. "키 변경" flow)
 }
 
-// Format the option label for a model, including deprecation/near-EOL hints
-function getModelOptionLabel(model: DynamicGeminiModel): string {
-  const now = new Date();
-  const ninetyDaysFromNow = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-  if (model.deprecated) {
-    return `${model.name} — 서비스 종료됨`;
-  }
-  if (model.deprecationDate && new Date(model.deprecationDate) <= ninetyDaysFromNow) {
-    return `${model.name} — ${model.description} ⚠️ ${model.deprecationDate} 종료`;
-  }
-  return `${model.name} — ${model.description}`;
-}
+const getModelOptionLabel = (model: DynamicGeminiModel) =>
+  model.description ? `${model.name} (${model.description})` : model.name;
 
 export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
   onClose,
@@ -263,7 +253,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
                 <option value="">모델 목록 불러오는 중...</option>
               ) : (
                 modelList.map((m) => (
-                  <option key={m.id} value={m.id} disabled={m.deprecated}>
+                  <option key={m.id} value={m.id}>
                     {getModelOptionLabel(m)}
                   </option>
                 ))
@@ -444,7 +434,7 @@ export const GeminiApiKeySettings: React.FC<GeminiApiKeySettingsProps> = ({
                       <option value="">모델 목록 불러오는 중...</option>
                     ) : (
                       modelList.map((m) => (
-                        <option key={m.id} value={m.id} disabled={m.deprecated}>
+                        <option key={m.id} value={m.id}>
                           {getModelOptionLabel(m)}
                         </option>
                       ))
