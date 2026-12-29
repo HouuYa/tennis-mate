@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
-import { Play, ChevronRight, Loader2, MapPin, Home, Shield, BarChart3 } from 'lucide-react';
+import { Play, ChevronRight, Loader2, MapPin, Home, Shield, BarChart3, NotebookPen } from 'lucide-react';
 import { LocationPicker } from './LocationPicker';
-import { RecordsView } from './laterScreens';
+import { NotesView, RecordsView } from './laterScreens';
 import { SessionSummary, SessionRecord, SessionLocationRecord } from '../types';
 import { supabase } from '../services/supabaseClient';
 
@@ -26,6 +26,7 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
 
     const [showConfirmDialog, setShowConfirmDialog] = useState(false);
     const [showRecords, setShowRecords] = useState(false);
+    const [showNotes, setShowNotes] = useState(false);
 
     // Check for saved session on mount
     useEffect(() => {
@@ -255,6 +256,18 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
                 <ChevronRight size={18} className="shrink-0 text-ink-mute" />
             </button>
 
+            <button
+                onClick={() => setShowNotes(true)}
+                className="w-full bg-surface border border-line rounded-xl p-4 flex items-center gap-3 text-left hover:border-court transition-colors"
+            >
+                <NotebookPen size={20} className="shrink-0 text-court" />
+                <span className="flex-1">
+                    <span className="block font-bold">내 노트</span>
+                    <span className="block text-xs text-ink-mute mt-0.5">경기를 돌아보며 적고 AI로 정리하기</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-ink-mute" />
+            </button>
+
             {/* 관리자 기능은 이 버튼 하나로 들어간다 */}
             {onAdminClick && (
                 <button
@@ -278,6 +291,7 @@ export const CloudSessionManager: React.FC<CloudSessionManagerProps> = ({ onSess
                 <span>저장 방식 다시 고르기</span>
             </button>
 
+            {showNotes && <NotesView onClose={() => setShowNotes(false)} />}
             {showRecords && <RecordsView onClose={() => setShowRecords(false)} />}
 
             {/* Confirmation Dialog */}

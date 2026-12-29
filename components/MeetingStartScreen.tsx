@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { AlertCircle, BarChart3, ChevronRight, Home, Play } from 'lucide-react';
+import { AlertCircle, BarChart3, ChevronRight, Home, NotebookPen, Play } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { MeetingStart } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { dayLabel } from '../utils/records';
 import { LocationPicker } from './LocationPicker';
-import { RecordsView } from './laterScreens';
+import { NotesView, RecordsView } from './laterScreens';
 
 const localNow = () => {
   const now = new Date();
@@ -36,6 +36,7 @@ export const MeetingStartScreen: React.FC<Props> = ({ title, desc, current, rost
   const [location, setLocation] = useState('');
   const [keepPlayers, setKeepPlayers] = useState(true);
   const [showRecords, setShowRecords] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [day, time] = date.split('T');
 
   const start = (e: React.FormEvent) => {
@@ -115,12 +116,22 @@ export const MeetingStartScreen: React.FC<Props> = ({ title, desc, current, rost
           <ChevronRight size={18} className="shrink-0 text-ink-mute" />
         </button>
 
+        <button onClick={() => setShowNotes(true)} className={`${card} flex items-center gap-3 text-left hover:border-court transition-colors`}>
+          <NotebookPen size={20} className="shrink-0 text-court" />
+          <span className="flex-1">
+            <span className="block font-bold">내 노트</span>
+            <span className="block text-sm text-ink-mute mt-0.5">경기를 돌아보며 적고 AI로 정리하기</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-ink-mute" />
+        </button>
+
         {children}
 
         <button onClick={exitMode} className="flex items-center gap-2 h-11 text-ink-mute hover:text-ink transition-colors text-sm">
           <Home size={16} /> 저장 방식 다시 고르기
         </button>
       </div>
+      {showNotes && <NotesView onClose={() => setShowNotes(false)} />}
       {showRecords && <RecordsView onClose={() => setShowRecords(false)} />}
     </main>
   );

@@ -1,21 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { Download, Loader2, Pencil, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { generateNoteReview, getStoredApiKey } from '../services/geminiService';
 import { Match, Player } from '../types';
-import { downloadJson } from '../utils/download';
-import { MAX_REVIEW_NOTES, mergeNotebooks, Note, Notebook, parseNotebook, putNote, readNotebook, reviewData, writeNotebook } from '../utils/notes';
+import { downloadFile } from '../utils/download';
+import { MAX_REVIEW_NOTES, mergeNotebooks, Note, NOTE_FIELDS, Notebook, parseNoteFile, putNote, readNotebook, reviewData, toNoteText, writeNotebook } from '../utils/notes';
 import { dayLabel } from '../utils/records';
 import { Dialog } from './Dialog';
 import { GeminiApiKeySettings } from './GeminiApiKeySettings';
 
-const FIELDS = [['good', '잘된 점'], ['bad', '아쉬운 점'], ['next', '다음에 해 볼 것']] as const;
 const field = 'w-full px-3 rounded-xl bg-surface border border-line-strong text-ink text-base';
 const card = 'bg-surface rounded-xl border border-line p-4 space-y-3';
 
 const emptyNote = (): Note => ({ id: crypto.randomUUID(), day: new Date().toLocaleDateString('sv'), good: '', bad: '', next: '' });
-const hasText = (note: Note) => FIELDS.some(([key]) => note[key].trim());
+// BOM이 없으면 한글이 깨져 보이는 앱이 있다
+const noteFile = (book: Notebook, day = new Date().toLocaleDateString('sv')) =>
+  new File(['\uFEFF', toNoteText(book)], `tennis-notes-${day}.txt`, { type: 'text/plain' });
+const canShareFiles = () => !!navigator.canShare?.({ files: [new File([''], 'a.txt', { type: 'text/plain' })] });
+const hasText = (note: Note) => NOTE_FIELDS.some(([key]) => note[key].trim());
 
 /** 내 노트: 쓰기, 다시 보기, AI로 돌아보기. 세 저장 방식에서 똑같이 쓰며 노트는 이 폰에만 남는다 */
 export const NotesView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -82,11 +85,18 @@ export const NotesView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     if (save({ ...book, notes: book.notes.filter(n => n.id !== note.id) }) && draft.id === note.id) startWith(emptyNote());
   };
 
-  const importFile = async (file: File) => {
-    const other = parseNotebook(await file.text());
-    if (!other) return showToast('노트 파일이 아닙니다. 이 화면에서 저장한 파일을 골라 주세요.', 'error');
-    const merged = mergeNotebooks(book, other);
-    if (save(merged)) showToast(`노트 ${merged.notes.length - book.notes.length}개를 가져왔습니다.`, 'success');
+  const send = (file: File) => {
+    navigator.share({ files: [file] }).catch((e: Error) => {
+      if (e.name !== 'AbortError') showToast("보내지 못했습니다. '폰에 저장'을 이용해 주세요.", 'error');
+    });
+  };
+
+  const importFiles = async (files: File[]) => {
+    const others = (await Promise.all(files.map(file => file.text()))).map(parseNoteFile);
+    if (!others.every(other => other !== null)) return showToast('노트 파일이 아닌 것이 있어 가져오지 않았습니다. 이 앱에서 저장하거나 보낸 파일을 골라 주세요.', 'error');
+    const merged = others.reduce(mergeNotebooks, book);
+    const added = merged.notes.length - book.notes.length;
+    if (save(merged)) showToast(added > 0 ? `노트 ${added}개를 가져왔습니다.` : '파일의 노트가 모두 이미 있습니다.', 'success');
   };
 
   const startReview = async () => {
@@ -127,7 +137,7 @@ export const NotesView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <span className="text-sm font-bold">날짜</span>
               <input type="date" required value={draft.day} onChange={e => edit({ day: e.target.value })} className={`${field} h-12`} />
             </label>
-            {FIELDS.map(([key, label]) => (
+            {NOTE_FIELDS.map(([key, label]) => (
               <label key={key} className="block space-y-1">
                 <span className="text-sm font-bold">{label}</span>
                 <textarea rows={2} maxLength={1000} value={draft[key]} onChange={e => edit({ [key]: e.target.value })} className={`${field} py-2 block`} />
@@ -190,11 +200,14 @@ export const NotesView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   <article key={note.id} className="bg-surface rounded-xl border border-line pl-4 pb-4">
                     <div className="flex items-center">
                       <h4 className="flex-1 font-bold">{day}</h4>
+                      {canShareFiles() && (
+                        <button onClick={() => send(noteFile({ ...book, notes: [note] }, note.day))} aria-label={`${day} 노트 보내기`} className="w-11 h-12 flex items-center justify-center text-ink-mute hover:text-ink"><Send size={16} /></button>
+                      )}
                       <button onClick={() => openNote(note)} aria-label={`${day} 노트 고치기`} className="w-11 h-12 flex items-center justify-center text-ink-mute hover:text-ink"><Pencil size={16} /></button>
                       <button onClick={() => remove(note)} aria-label={`${day} 노트 지우기`} className="w-11 h-12 flex items-center justify-center text-ink-mute hover:text-danger"><Trash2 size={16} /></button>
                     </div>
                     <dl className="pr-4 space-y-2">
-                      {FIELDS.filter(([key]) => note[key].trim()).map(([key, label]) => (
+                      {NOTE_FIELDS.filter(([key]) => note[key].trim()).map(([key, label]) => (
                         <div key={key}>
                           <dt className="text-sm text-ink-mute">{label}</dt>
                           <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{note[key]}</dd>
@@ -208,25 +221,29 @@ export const NotesView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
 
           <section className={card}>
-            <h3 className="font-bold">노트 옮기기</h3>
-            <p className="text-sm text-ink-soft">브라우저 데이터를 지우면 노트도 사라집니다. 가끔 파일로 저장해 두세요. 폰을 바꾸면 그 파일을 가져오면 됩니다.</p>
+            <h3 className="font-bold">파일로 보관하기</h3>
+            <p className="text-sm text-ink-soft">노트를 txt 파일로 저장합니다. 파일을 열어 읽을 수 있고, 폰을 바꾸거나 브라우저 데이터를 지웠을 때 여기로 다시 가져올 수 있습니다. 가져온 노트도 AI로 돌아보기에 함께 들어갑니다.</p>
             {book.notes.length > 0 && (
-              <button
-                onClick={() => downloadJson(JSON.stringify(book), `tennis-mate-notes-${new Date().toLocaleDateString('sv')}.json`)}
-                className="w-full h-12 rounded-xl border border-line-strong font-bold flex items-center justify-center gap-2 hover:border-court hover:text-court"
-              >
-                <Download size={16} /> 노트 파일 저장
-              </button>
+              <div className="flex gap-2">
+                <button onClick={() => downloadFile(noteFile(book))} className="flex-1 h-12 rounded-xl border border-line-strong font-bold flex items-center justify-center gap-2 hover:border-court hover:text-court">
+                  <Download size={16} /> 폰에 저장
+                </button>
+                {canShareFiles() && (
+                  <button onClick={() => send(noteFile(book))} className="flex-1 h-12 rounded-xl border border-line-strong font-bold flex items-center justify-center gap-2 hover:border-court hover:text-court">
+                    <Send size={16} /> 보내기
+                  </button>
+                )}
+              </div>
             )}
             <label className="block text-sm font-bold text-ink-soft space-y-1">
               <span className="block">노트 파일 가져오기</span>
               <input
                 type="file"
-                accept=".json,application/json,text/plain"
+                multiple
+                accept=".txt,.json,text/plain,application/json"
                 onChange={async e => {
                   const input = e.currentTarget;
-                  const file = input.files?.[0];
-                  if (file) await importFile(file);
+                  if (input.files?.length) await importFiles([...input.files]);
                   input.value = '';
                 }}
                 className="block w-full min-h-[44px] text-sm font-normal file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-court-tint file:text-court file:font-bold"
